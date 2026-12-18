@@ -1,0 +1,20 @@
+{
+  "funds": [
+    {
+      "scheme_code": "100028",
+      "scheme_name": "Grindlays Super Saver Income Fund-GSSIF-Quaterly Dividend"
+    },
+    {
+      "scheme_code": "100029",
+      "scheme_name": "Grindlays Super Saver Income Fund-GSSIF-Growth"
+    },
+    {
+      "scheme_code": "100822",
+      "scheme_name": "UTI Nifty 50 Index Fund - Regular Plan - Growth"
+    },
+    {
+      "scheme_code": "113069",
+      "scheme_name": "Motilal Oswal Nifty 50 ETF"
+    }
+  ]
+}

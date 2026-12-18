@@ -1,0 +1,1390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mutual Fund Trend Monitor</title>
+
+  <!-- Inter Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <!-- Lucide Icons CDN -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body class="bg-slate-50 text-slate-900 font-sans antialiased min-h-screen flex flex-col">
+
+  <!-- Top Navigation Bar -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex flex-wrap items-center justify-between gap-3 py-3.5">
+        <!-- Brand -->
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-sm">
+            <i data-lucide="trending-up" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h1 class="text-base sm:text-lg font-bold tracking-tight text-slate-900 leading-tight">
+              Mutual Fund Trend Monitor
+            </h1>
+            <div class="flex items-center gap-2 mt-0.5">
+              <span id="connection-dot" class="w-2 h-2 rounded-full bg-slate-300"></span>
+              <span id="connection-label" class="text-xs text-slate-500 font-medium">Connecting...</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Controls: Demo Toggle, API Settings, Watchlist Counter -->
+        <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+          <!-- Watchlist Progress Pill -->
+          <div class="hidden md:flex items-center gap-2.5 bg-slate-100/80 border border-slate-200 rounded-xl px-3 py-1.5">
+            <div class="text-xs font-semibold text-slate-700 tabular-nums">
+              <span id="header-count">0</span> / 15 Funds
+            </div>
+            <div class="w-16 h-1.5 bg-slate-200 rounded-full overflow-hidden">
+              <div id="header-progress" class="h-full bg-indigo-600 rounded-full transition-all duration-300" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <!-- Demo Mode Toggle -->
+          <label class="inline-flex items-center gap-2 cursor-pointer bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl px-3 py-1.5 transition-colors select-none">
+            <span class="text-xs font-medium text-slate-700">Demo Mode</span>
+            <input type="checkbox" id="demo-mode-toggle" class="sr-only peer" />
+            <div class="relative w-9 h-5 bg-slate-300 rounded-full peer peer-checked:bg-indigo-600 transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-4"></div>
+          </label>
+
+          <!-- API Settings Button -->
+          <button
+            id="open-settings-btn"
+            type="button"
+            class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 transition-colors shadow-sm"
+            title="Configure FastAPI Backend URL"
+          >
+            <i data-lucide="settings-2" class="w-4 h-4 text-slate-500"></i>
+            <span class="hidden sm:inline">API Settings</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- Backend Unreachable Banner (Hidden by default) -->
+    <div id="offline-banner" class="hidden bg-amber-50 border border-amber-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
+      <div class="flex items-start gap-3">
+        <div class="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0 mt-0.5">
+          <i data-lucide="wifi-off" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h2 class="text-sm font-semibold text-amber-900">Backend API not reachable</h2>
+          <p class="text-xs sm:text-sm text-amber-800 mt-0.5">
+            Could not connect to <code id="offline-url-display" class="font-mono bg-amber-100/80 px-1.5 py-0.5 rounded text-xs">http://localhost:8000</code>.
+            Start your FastAPI server (<code class="font-mono text-xs">uvicorn api:app --reload</code>) or try Demo Mode to explore the UI immediately.
+          </p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <button
+          id="banner-retry-btn"
+          type="button"
+          class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-amber-900 bg-white hover:bg-amber-100/60 border border-amber-300 rounded-xl transition-colors"
+        >
+          <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+          Retry Live API
+        </button>
+        <button
+          id="banner-demo-btn"
+          type="button"
+          class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition-colors shadow-sm"
+        >
+          <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+          Enable Demo Mode
+        </button>
+      </div>
+    </div>
+
+    <!-- Batch Errors Notice (Hidden by default) -->
+    <div id="batch-errors-banner" class="hidden bg-rose-50 border border-rose-200 rounded-2xl p-4 shadow-sm">
+      <div class="flex items-start justify-between gap-3">
+        <div class="flex items-start gap-3">
+          <i data-lucide="alert-triangle" class="w-5 h-5 text-rose-600 shrink-0 mt-0.5"></i>
+          <div>
+            <h3 class="text-sm font-semibold text-rose-900">Some mutual funds could not be analyzed</h3>
+            <ul id="batch-errors-list" class="mt-1.5 space-y-1 text-xs text-rose-800 list-disc list-inside"></ul>
+          </div>
+        </div>
+        <button id="dismiss-batch-errors" type="button" class="text-rose-500 hover:text-rose-700 p-1 rounded-lg">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- Initial Loading State -->
+    <div id="initial-loader" class="py-20 flex flex-col items-center justify-center text-slate-500">
+      <i data-lucide="loader-2" class="w-8 h-8 animate-spin text-indigo-600 mb-3"></i>
+      <p class="text-sm font-medium">Loading your mutual fund watchlist...</p>
+    </div>
+
+    <!-- Empty State / First-Time Onboarding Card -->
+    <section id="onboarding-section" class="hidden py-10 sm:py-16">
+      <div class="max-w-xl mx-auto bg-white border border-slate-200 rounded-2xl p-8 sm:p-10 text-center shadow-sm">
+        <div class="w-14 h-14 mx-auto rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mb-5">
+          <i data-lucide="pie-chart" class="w-7 h-7"></i>
+        </div>
+        <h2 class="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+          Build Your Mutual Fund Watchlist
+        </h2>
+        <p class="text-sm text-slate-600 mt-2.5 leading-relaxed">
+          Select up to <span class="font-semibold text-slate-800">15 mutual funds</span> to monitor drawdowns from 1-year highs, moving averages (50/200 DMA), and fund-specific correction alerts on demand.
+        </p>
+        <div class="mt-7 flex flex-col sm:flex-row items-center justify-center gap-3">
+          <button
+            id="onboarding-add-btn"
+            type="button"
+            class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-sm transition-colors"
+          >
+            <i data-lucide="plus-circle" class="w-4 h-4"></i>
+            Add Mutual Funds
+          </button>
+        </div>
+        <p class="text-xs text-slate-400 mt-5">
+          Powered by MFAPI scheme data &amp; your Python trend analyzer
+        </p>
+      </div>
+    </section>
+
+    <!-- Active Dashboard Section (Shown when watchlist has >= 1 fund) -->
+    <section id="dashboard-section" class="hidden space-y-6">
+
+      <!-- Summary KPI Strip -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
+          <div class="flex items-center justify-between text-xs font-medium text-slate-500">
+            <span>Total Watchlist</span>
+            <i data-lucide="layers" class="w-4 h-4 text-slate-400"></i>
+          </div>
+          <div class="mt-2 flex items-baseline gap-1.5">
+            <span id="kpi-total" class="text-2xl font-bold text-slate-900 tabular-nums">0</span>
+            <span class="text-xs text-slate-400 font-medium">/ 15</span>
+          </div>
+        </div>
+
+        <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
+          <div class="flex items-center justify-between text-xs font-medium text-slate-500">
+            <span>Corrections Alert</span>
+            <i data-lucide="alert-circle" class="w-4 h-4 text-rose-500"></i>
+          </div>
+          <div class="mt-2 flex items-baseline gap-1.5">
+            <span id="kpi-corrections" class="text-2xl font-bold text-rose-600 tabular-nums">0</span>
+            <span class="text-xs text-slate-400 font-medium">funds</span>
+          </div>
+        </div>
+
+        <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
+          <div class="flex items-center justify-between text-xs font-medium text-slate-500">
+            <span>Normal / Other</span>
+            <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-500"></i>
+          </div>
+          <div class="mt-2 flex items-baseline gap-1.5">
+            <span id="kpi-normal" class="text-2xl font-bold text-emerald-600 tabular-nums">0</span>
+            <span class="text-xs text-slate-400 font-medium">analyzed</span>
+          </div>
+        </div>
+
+        <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
+          <div class="flex items-center justify-between text-xs font-medium text-slate-500">
+            <span>Last Refreshed</span>
+            <i data-lucide="clock" class="w-4 h-4 text-slate-400"></i>
+          </div>
+          <div id="kpi-refreshed" class="mt-2 text-sm sm:text-base font-semibold text-slate-800 tabular-nums truncate">
+            Not yet run
+          </div>
+        </div>
+      </div>
+
+      <!-- Toolbar: Filter Tabs + Primary Actions -->
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <!-- Filter Tabs -->
+        <div class="inline-flex items-center bg-slate-200/70 p-1 rounded-xl self-start">
+          <button type="button" data-filter="all" class="filter-tab px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-all bg-white text-slate-900 shadow-sm">
+            All (<span id="tab-count-all">0</span>)
+          </button>
+          <button type="button" data-filter="corrections" class="filter-tab px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-all text-slate-600 hover:text-slate-900">
+            Corrections Only (<span id="tab-count-corrections">0</span>)
+          </button>
+          <button type="button" data-filter="changed" class="filter-tab px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-all text-slate-600 hover:text-slate-900">
+            Changed (<span id="tab-count-changed">0</span>)
+          </button>
+          <button type="button" data-filter="pending" class="filter-tab px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-all text-slate-600 hover:text-slate-900">
+            Not Yet Analyzed (<span id="tab-count-pending">0</span>)
+          </button>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="flex flex-wrap items-center gap-2.5">
+          <button
+            id="analyze-all-btn"
+            type="button"
+            class="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-xl transition-colors"
+          >
+            <i data-lucide="activity" class="w-4 h-4"></i>
+            <span>Analyze All Trends</span>
+          </button>
+
+          <button
+            id="dashboard-add-btn"
+            type="button"
+            class="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 disabled:cursor-not-allowed rounded-xl shadow-sm transition-colors"
+          >
+            <i data-lucide="plus" class="w-4 h-4"></i>
+            <span id="dashboard-add-label">Add Mutual Funds</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Watchlist Cards Grid -->
+      <div id="watchlist-grid" class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <!-- Populated dynamically -->
+      </div>
+
+      <!-- Empty Filter State -->
+      <div id="filter-empty-state" class="hidden bg-white border border-slate-200 rounded-2xl p-10 text-center">
+        <p class="text-sm font-medium text-slate-600">No mutual funds match this filter.</p>
+        <button id="reset-filter-btn" type="button" class="mt-3 text-xs font-semibold text-indigo-600 hover:text-indigo-700">
+          Show all funds
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer Disclaimer -->
+  <footer class="border-t border-slate-200 bg-white mt-auto">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+      <p>Research alert only; not a guaranteed market bottom or investment instruction.</p>
+      <p class="tabular-nums">Max Watchlist Capacity: 15 Funds</p>
+    </div>
+  </footer>
+
+  <!-- ================= MODAL: SEARCH & ADD MUTUAL FUNDS ================= -->
+  <div id="add-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden">
+      <!-- Modal Header -->
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
+        <div>
+          <h3 class="text-base font-bold text-slate-900">Add Mutual Funds</h3>
+          <p class="text-xs text-slate-500 mt-0.5">
+            Search by scheme name or code &middot; <span id="modal-limit-status" class="font-semibold text-slate-700 tabular-nums">0 / 15 selected</span>
+          </p>
+        </div>
+        <button id="close-add-modal" type="button" class="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl transition-colors">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <!-- Limit Reached Banner inside Modal -->
+      <div id="modal-limit-banner" class="hidden px-5 py-2.5 bg-amber-50 border-b border-amber-200 text-xs font-medium text-amber-800 flex items-center gap-2">
+        <i data-lucide="info" class="w-4 h-4 text-amber-600 shrink-0"></i>
+        Limit reached (15/15). Remove a fund from your watchlist before adding a new one.
+      </div>
+
+      <!-- Search Input -->
+      <div class="p-4 border-b border-slate-100 bg-slate-50/60">
+        <div class="relative">
+          <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+          <input
+            id="fund-search-input"
+            type="text"
+            placeholder="e.g., SBI Small Cap, Parag Parikh, 125497..."
+            class="w-full pl-10 pr-10 py-2.5 text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+          />
+          <div id="search-spinner" class="hidden absolute right-3.5 top-1/2 -translate-y-1/2">
+            <i data-lucide="loader-2" class="w-4 h-4 animate-spin text-indigo-600"></i>
+          </div>
+        </div>
+      </div>
+
+      <!-- Results List -->
+      <div id="search-results-container" class="flex-1 overflow-y-auto divide-y divide-slate-100 px-2 py-1">
+        <!-- Populated dynamically -->
+      </div>
+
+      <!-- Modal Footer -->
+      <div class="px-5 py-3 border-t border-slate-200 bg-slate-50 flex items-center justify-between text-xs text-slate-500">
+        <span id="search-results-meta">Showing up to 50 schemes</span>
+        <button id="done-add-modal" type="button" class="px-4 py-2 font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 rounded-xl transition-colors">
+          Done
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL: API SETTINGS ================= -->
+  <div id="settings-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-md overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <h3 class="text-base font-bold text-slate-900">API Connection Settings</h3>
+        <button id="close-settings-modal" type="button" class="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <form id="settings-form" class="p-5 space-y-4">
+        <div>
+          <label for="api-base-url-input" class="block text-xs font-semibold text-slate-700 mb-1.5">
+            FastAPI Base URL
+          </label>
+          <input
+            id="api-base-url-input"
+            type="url"
+            required
+            placeholder="https://vercel.app"
+            class="w-full px-3.5 py-2.5 text-sm font-mono bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+          />
+          <p class="text-xs text-slate-500 mt-1.5">
+            Default is <code class="font-mono">http://localhost:8000</code>. Trailing slashes are trimmed automatically.
+          </p>
+        </div>
+        <div class="flex items-center justify-end gap-2 pt-2">
+          <button id="cancel-settings-btn" type="button" class="px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors">
+            Cancel
+          </button>
+          <button type="submit" class="px-4 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-sm transition-colors">
+            Save &amp; Reconnect
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none"></div>
+
+  <!-- ================= APPLICATION JAVASCRIPT ================= -->
+  <script>
+    (() => {
+      const MAX_FUNDS = 15;
+      const STORAGE_URL_KEY = 'mf_monitor_base_url';
+
+      // =========================================================================
+      // DEMO MODE DATASET (~20 Realistic Indian Mutual Funds + Trend Simulation)
+      // =========================================================================
+      const DEMO_AVAILABLE_FUNDS = [
+        { schemeCode: 125497, schemeName: 'SBI SMALL CAP FUND - Direct Plan - Growth' },
+        { schemeCode: 122639, schemeName: 'Parag Parikh Flexi Cap Fund - Direct Plan - Growth' },
+        { schemeCode: 119018, schemeName: 'HDFC Top 100 Fund - Direct Plan - Growth' },
+        { schemeCode: 118778, schemeName: 'Nippon India Small Cap Fund - Direct Plan - Growth' },
+        { schemeCode: 120828, schemeName: 'Quant Small Cap Fund - Direct Plan - Growth' },
+        { schemeCode: 118825, schemeName: 'Mirae Asset Large Cap Fund - Direct Plan - Growth' },
+        { schemeCode: 120465, schemeName: 'Axis Bluechip Fund - Direct Plan - Growth' },
+        { schemeCode: 120586, schemeName: 'ICICI Prudential Bluechip Fund - Direct Plan - Growth' },
+        { schemeCode: 119775, schemeName: 'Kotak Emerging Equity Fund - Direct Plan - Growth' },
+        { schemeCode: 120716, schemeName: 'UTI Nifty 50 Index Fund - Direct Plan - Growth' },
+        { schemeCode: 118989, schemeName: 'HDFC Mid-Cap Opportunities Fund - Direct Plan - Growth' },
+        { schemeCode: 125354, schemeName: 'Axis Small Cap Fund - Direct Plan - Growth' },
+        { schemeCode: 119598, schemeName: 'SBI Bluechip Fund - Direct Plan - Growth' },
+        { schemeCode: 120503, schemeName: 'Axis ELSS Tax Saver Fund - Direct Plan - Growth' },
+        { schemeCode: 119242, schemeName: 'DSP Midcap Fund - Direct Plan - Growth' },
+        { schemeCode: 118632, schemeName: 'Nippon India Growth Fund - Direct Plan - Growth' },
+        { schemeCode: 120684, schemeName: 'ICICI Prudential Technology Fund - Direct Plan - Growth' },
+        { schemeCode: 119551, schemeName: 'Aditya Birla Sun Life Frontline Equity Fund - Direct Plan - Growth' },
+        { schemeCode: 120594, schemeName: 'ICICI Prudential Value Discovery Fund - Direct Plan - Growth' },
+        { schemeCode: 145552, schemeName: 'Motilal Oswal Nifty Midcap 150 Index Fund - Direct Plan - Growth' },
+      ];
+
+      // Deterministic demo trend profiles so users see all signal states cleanly
+      const DEMO_PROFILES = {
+        '125497': { signal: 'CORRECTION_LEVEL_1', label: 'Correction Level 1', drawdown: -7.42, l1: -6.5, l2: -12.0, ret20: -3.15, nav: 184.5621, sma50: 192.1045, sma200: 178.4420, changed: true, prev: 'NORMAL', reason: 'NAV has pulled back 7.42% from its 1-year high, crossing fund-specific Correction Level 1 (-6.50%).' },
+        '120828': { signal: 'CORRECTION_LEVEL_2', label: 'Correction Level 2', drawdown: -14.85, l1: -8.0, l2: -14.0, ret20: -6.40, nav: 241.8834, sma50: 263.4102, sma200: 254.9011, changed: true, prev: 'CORRECTION_LEVEL_1', reason: 'Deep pullback of 14.85% from 1-year peak, breaching Correction Level 2 (-14.00%) and trading below 200-DMA.' },
+        '122639': { signal: 'NORMAL', label: 'Normal / Uptrend', drawdown: -1.64, l1: -5.0, l2: -10.0, ret20: 2.38, nav: 86.4192, sma50: 84.9023, sma200: 79.1154, changed: false, prev: 'NORMAL', reason: 'Trading within 1.64% of 1-year high and comfortably above both 50-day and 200-day moving averages.' },
+        '118778': { signal: 'CORRECTION_LEVEL_1', label: 'Correction Level 1', drawdown: -8.12, l1: -7.0, l2: -13.5, ret20: -4.05, nav: 169.2305, sma50: 176.8840, sma200: 165.0190, changed: true, prev: 'NORMAL', reason: 'Drawdown of 8.12% exceeds Level 1 threshold (-7.00%) with negative 20-day momentum.' },
+        '119018': { signal: 'NORMAL', label: 'Normal / Uptrend', drawdown: -2.18, l1: -5.5, l2: -11.0, ret20: 1.72, nav: 1124.5321, sma50: 1110.2200, sma200: 1065.4100, changed: false, prev: 'NORMAL', reason: 'Healthy trend structure; drawdown remains mild and well above correction thresholds.' },
+        '120684': { signal: 'CORRECTION_LEVEL_2', label: 'Correction Level 2', drawdown: -16.30, l1: -8.5, l2: -15.0, ret20: -5.88, nav: 204.7712, sma50: 221.3091, sma200: 215.6640, changed: true, prev: 'CORRECTION_LEVEL_1', reason: 'Sectoral weakness pushed drawdown to -16.30%, triggering Correction Level 2 (-15.00%).' },
+        '145552': { signal: 'INSUFFICIENT_DATA', label: 'Insufficient Data', drawdown: -0.95, l1: -6.0, l2: -12.0, ret20: 0.85, nav: 34.1290, sma50: 33.8012, sma200: 31.4401, changed: false, prev: null, reason: 'Fewer than 200 NAV observations available in the current window for full trend validation.' },
+      };
+
+      // In-memory store for Demo Mode (starts empty for onboarding experience)
+      let demoWatchlist = [];
+      let demoSignalHistory = {};
+
+      // =========================================================================
+      // APPLICATION STATE
+      // =========================================================================
+            // =========================================================================
+      // APPLICATION STATE
+      // =========================================================================
+      function getDefaultBaseUrl() {
+        const saved = localStorage.getItem(STORAGE_URL_KEY);
+        const isLocalEnv =
+          window.location.protocol === 'file:' ||
+          ['localhost', '127.0.0.1', ''].includes(window.location.hostname);
+
+        // 1. LOCAL ENVIRONMENT -> Use local FastAPI server (default http://localhost:8000)
+        if (isLocalEnv) {
+          if (saved && saved.includes('vercel.app')) {
+            localStorage.removeItem(STORAGE_URL_KEY);
+            return 'http://localhost:8000';
+          }
+          return (saved || 'http://localhost:8000').replace(/\/+$/, '');
+        }
+
+        // 2. VERCEL ENVIRONMENT -> Always use the live Vercel origin (https://vercel.app)
+        if (
+          saved &&
+          (saved.includes('localhost') ||
+            saved.includes('127.0.0.1') ||
+            saved.startsWith('file:') ||
+            saved.replace(/\/+$/, '') === 'https://vercel.app')
+        ) {
+          localStorage.removeItem(STORAGE_URL_KEY);
+          return window.location.origin.replace(/\/+$/, '');
+        }
+
+        return (saved || window.location.origin).replace(/\/+$/, '');
+      }
+
+      const state = {
+        baseUrl: getDefaultBaseUrl(),
+        demoMode: false,
+        connected: false,
+        watchlist: [],
+        trends: {},
+        loadingFunds: new Set(),
+        analyzingAll: false,
+        activeFilter: 'all',
+        lastRefreshed: null,
+        searchTimer: null,
+        addingCode: null,
+      };
+
+
+      // =========================================================================
+      // DOM REFERENCES
+      // =========================================================================
+      const el = {
+        connectionDot: document.getElementById('connection-dot'),
+        connectionLabel: document.getElementById('connection-label'),
+        headerCount: document.getElementById('header-count'),
+        headerProgress: document.getElementById('header-progress'),
+        demoToggle: document.getElementById('demo-mode-toggle'),
+        openSettingsBtn: document.getElementById('open-settings-btn'),
+        offlineBanner: document.getElementById('offline-banner'),
+        offlineUrlDisplay: document.getElementById('offline-url-display'),
+        bannerRetryBtn: document.getElementById('banner-retry-btn'),
+        bannerDemoBtn: document.getElementById('banner-demo-btn'),
+        batchErrorsBanner: document.getElementById('batch-errors-banner'),
+        batchErrorsList: document.getElementById('batch-errors-list'),
+        dismissBatchErrors: document.getElementById('dismiss-batch-errors'),
+        initialLoader: document.getElementById('initial-loader'),
+        onboardingSection: document.getElementById('onboarding-section'),
+        onboardingAddBtn: document.getElementById('onboarding-add-btn'),
+        dashboardSection: document.getElementById('dashboard-section'),
+        kpiTotal: document.getElementById('kpi-total'),
+        kpiCorrections: document.getElementById('kpi-corrections'),
+        kpiNormal: document.getElementById('kpi-normal'),
+        kpiRefreshed: document.getElementById('kpi-refreshed'),
+        tabCountAll: document.getElementById('tab-count-all'),
+        tabCountCorrections: document.getElementById('tab-count-corrections'),
+        tabCountChanged: document.getElementById('tab-count-changed'),
+        tabCountPending: document.getElementById('tab-count-pending'),
+        analyzeAllBtn: document.getElementById('analyze-all-btn'),
+        dashboardAddBtn: document.getElementById('dashboard-add-btn'),
+        dashboardAddLabel: document.getElementById('dashboard-add-label'),
+        watchlistGrid: document.getElementById('watchlist-grid'),
+        filterEmptyState: document.getElementById('filter-empty-state'),
+        resetFilterBtn: document.getElementById('reset-filter-btn'),
+        // Add Modal
+        addModal: document.getElementById('add-modal'),
+        closeAddModal: document.getElementById('close-add-modal'),
+        doneAddModal: document.getElementById('done-add-modal'),
+        modalLimitStatus: document.getElementById('modal-limit-status'),
+        modalLimitBanner: document.getElementById('modal-limit-banner'),
+        fundSearchInput: document.getElementById('fund-search-input'),
+        searchSpinner: document.getElementById('search-spinner'),
+        searchResultsContainer: document.getElementById('search-results-container'),
+        searchResultsMeta: document.getElementById('search-results-meta'),
+        // Settings Modal
+        settingsModal: document.getElementById('settings-modal'),
+        closeSettingsModal: document.getElementById('close-settings-modal'),
+        cancelSettingsBtn: document.getElementById('cancel-settings-btn'),
+        settingsForm: document.getElementById('settings-form'),
+        apiBaseUrlInput: document.getElementById('api-base-url-input'),
+        toastContainer: document.getElementById('toast-container'),
+      };
+
+      // =========================================================================
+      // HELPERS & FORMATTING
+      // =========================================================================
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+      function escapeHtml(str) {
+        return String(str ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function formatNav(val) {
+        if (val === null || val === undefined || isNaN(val)) return '—';
+        return '₹' + Number(val).toLocaleString('en-IN', {
+          minimumFractionDigits: 4,
+          maximumFractionDigits: 5,
+        });
+      }
+
+      function formatPct(val, showPlus = false) {
+        if (val === null || val === undefined || isNaN(val)) return '—';
+        const num = Number(val);
+        const prefix = showPlus && num > 0 ? '+' : '';
+        return `${prefix}${num.toFixed(2)}%`;
+      }
+
+      function formatTime(isoStr) {
+        if (!isoStr) return '—';
+        const d = new Date(isoStr);
+        if (isNaN(d.getTime())) return isoStr;
+        return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      }
+
+      function showToast(message, type = 'info') {
+        const colors = {
+          success: 'bg-emerald-900 text-white border-emerald-700',
+          error: 'bg-rose-900 text-white border-rose-700',
+          info: 'bg-slate-900 text-white border-slate-700',
+        };
+        const icons = {
+          success: 'check-circle-2',
+          error: 'alert-circle',
+          info: 'info',
+        };
+        const toast = document.createElement('div');
+        toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl border shadow-lg text-xs sm:text-sm font-medium transition-all duration-300 translate-y-2 opacity-0 ${colors[type] || colors.info}`;
+        toast.innerHTML = `
+          <i data-lucide="${icons[type] || 'info'}" class="w-4 h-4 shrink-0"></i>
+          <span class="flex-1">${escapeHtml(message)}</span>
+        `;
+        el.toastContainer.appendChild(toast);
+        lucide.createIcons({ nodes: [toast] });
+        requestAnimationFrame(() => {
+          toast.classList.remove('translate-y-2', 'opacity-0');
+        });
+        setTimeout(() => {
+          toast.classList.add('opacity-0', 'translate-y-2');
+          setTimeout(() => toast.remove(), 300);
+        }, 3500);
+      }
+
+      // =========================================================================
+      // API LAYER (Live FastAPI + In-Memory Demo Mode Simulator)
+      // =========================================================================
+      function buildDemoTrend(code, name) {
+        const profile = DEMO_PROFILES[code] || (() => {
+          const seed = parseInt(code, 10) || 100;
+          const isCorr1 = seed % 5 === 0;
+          const isCorr2 = seed % 9 === 0;
+          const drawdown = isCorr2 ? -13.45 : isCorr1 ? -6.82 : -(1.2 + (seed % 30) / 10);
+          return {
+            signal: isCorr2 ? 'CORRECTION_LEVEL_2' : isCorr1 ? 'CORRECTION_LEVEL_1' : 'NORMAL',
+            label: isCorr2 ? 'Correction Level 2' : isCorr1 ? 'Correction Level 1' : 'Normal / Uptrend',
+            drawdown: Number(drawdown.toFixed(2)),
+            l1: -6.0,
+            l2: -12.0,
+            ret20: isCorr2 ? -4.9 : isCorr1 ? -2.4 : Number((0.8 + (seed % 25) / 10).toFixed(2)),
+            nav: Number((65 + (seed % 180) + 0.4321).toFixed(4)),
+            sma50: Number((64 + (seed % 180) + 0.1120).toFixed(4)),
+            sma200: Number((60 + (seed % 180) + 0.8910).toFixed(4)),
+            changed: isCorr1 || isCorr2,
+            prev: 'NORMAL',
+            reason: isCorr2
+              ? 'Significant pullback below Correction Level 2 threshold.'
+              : isCorr1
+              ? 'Moderate pullback crossing Correction Level 1 threshold.'
+              : 'NAV is trading in a steady range with no correction signal triggered.',
+          };
+        })();
+
+        const nowIso = new Date().toISOString().slice(0, 19);
+        const prev = demoSignalHistory[code]?.last_signal ?? profile.prev;
+        demoSignalHistory[code] = { last_signal: profile.signal, last_checked: nowIso };
+
+        const startedOn = profile.signal === 'CORRECTION_LEVEL_2' ? '02-12-2026' : profile.signal === 'CORRECTION_LEVEL_1' ? '24-11-2026' : '10-08-2026';
+        const tradingDays = profile.signal === 'CORRECTION_LEVEL_2' ? 10 : profile.signal === 'CORRECTION_LEVEL_1' ? 16 : 88;
+        const calendarDays = profile.signal === 'CORRECTION_LEVEL_2' ? 13 : profile.signal === 'CORRECTION_LEVEL_1' ? 21 : 128;
+        const lookbackCapped = false;
+        const durationLabel = `Started ${startedOn} (${tradingDays} trading days / ${calendarDays} calendar days)`;
+
+        return {
+          scheme_code: code,
+          scheme_name: name,
+          nav_date: '15-12-2026',
+          analysis_period: {
+            start_date: '15-12-2025',
+            end_date: '15-12-2026',
+            observations: profile.signal === 'INSUFFICIENT_DATA' ? 142 : 248,
+          },
+          latest_nav: profile.nav,
+          signal: profile.signal,
+          signal_label: profile.label,
+          trend_started_on: startedOn,
+          trend_trading_days: tradingDays,
+          trend_calendar_days: calendarDays,
+          trend_duration_label: durationLabel,
+          trend_lookback_capped: lookbackCapped,
+          reason: profile.reason,
+          is_correction: profile.signal === 'CORRECTION_LEVEL_1' || profile.signal === 'CORRECTION_LEVEL_2',
+          signal_changed: profile.changed,
+          previous_signal: prev,
+          metrics: {
+            drawdown_pct: profile.drawdown,
+            correction_level_1: profile.l1,
+            correction_level_2: profile.l2,
+            return_20d_pct: profile.ret20,
+            sma_50: profile.sma50,
+            sma_200: profile.sma200,
+          },
+          last_checked: nowIso,
+          disclaimer: 'Research alert only; not a guaranteed market bottom or investment instruction.',
+        };
+      }
+
+      async function apiRequest(method, path, body = null) {
+        if (state.demoMode) {
+          await sleep(220);
+          return handleDemoRequest(method, path, body);
+        }
+
+        const options = {
+          method,
+          headers: { 'Content-Type': 'application/json' },
+        };
+        if (body) options.body = JSON.stringify(body);
+
+        const res = await fetch(`${state.baseUrl}${path}`, options);
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.detail || `Request failed (${res.status})`);
+        }
+        return data;
+      }
+
+      function handleDemoRequest(method, path, body) {
+        // GET /api/watchlist
+        if (method === 'GET' && path === '/api/watchlist') {
+          return {
+            funds: [...demoWatchlist],
+            count: demoWatchlist.length,
+            max_limit: MAX_FUNDS,
+            needs_setup: demoWatchlist.length === 0,
+          };
+        }
+
+        // GET /api/funds/available?q=...
+        if (method === 'GET' && path.startsWith('/api/funds/available')) {
+          const urlObj = new URL(path, 'http://demo.local');
+          const q = (urlObj.searchParams.get('q') || '').trim().toLowerCase();
+          const filtered = q
+            ? DEMO_AVAILABLE_FUNDS.filter(
+                (f) =>
+                  f.schemeName.toLowerCase().includes(q) ||
+                  String(f.schemeCode).includes(q)
+              )
+            : DEMO_AVAILABLE_FUNDS;
+          return { count: filtered.length, funds: filtered };
+        }
+
+        // POST /api/watchlist
+        if (method === 'POST' && path === '/api/watchlist') {
+          const code = String(body.scheme_code);
+          if (demoWatchlist.some((f) => String(f.scheme_code) === code)) {
+            throw new Error('Mutual fund is already in your watchlist.');
+          }
+          if (demoWatchlist.length >= MAX_FUNDS) {
+            throw new Error(`Limit reached: you can select at most ${MAX_FUNDS} mutual funds.`);
+          }
+          demoWatchlist.push({ scheme_code: code, scheme_name: body.scheme_name });
+          return { message: 'Fund added', count: demoWatchlist.length, funds: [...demoWatchlist] };
+        }
+
+        // DELETE /api/watchlist/{scheme_code}
+        if (method === 'DELETE' && path.startsWith('/api/watchlist/')) {
+          const code = decodeURIComponent(path.replace('/api/watchlist/', ''));
+          demoWatchlist = demoWatchlist.filter((f) => String(f.scheme_code) !== code);
+          return { message: 'Fund removed', count: demoWatchlist.length, funds: [...demoWatchlist] };
+        }
+
+        // POST /api/funds/trend
+        if (method === 'POST' && path === '/api/funds/trend') {
+          return buildDemoTrend(String(body.scheme_code), body.scheme_name);
+        }
+
+        // GET /api/watchlist/trends
+        if (method === 'GET' && path === '/api/watchlist/trends') {
+          const results = demoWatchlist.map((f) =>
+            buildDemoTrend(String(f.scheme_code), f.scheme_name)
+          );
+          return {
+            count: results.length,
+            failed: 0,
+            results,
+            errors: [],
+            disclaimer: 'Research alert only; not a guaranteed market bottom or investment instruction.',
+          };
+        }
+
+        throw new Error(`Unknown demo endpoint: ${method} ${path}`);
+      }
+
+      // =========================================================================
+      // RENDERING
+      // =========================================================================
+      function updateConnectionUI() {
+        el.demoToggle.checked = state.demoMode;
+        if (state.demoMode) {
+          el.connectionDot.className = 'w-2 h-2 rounded-full bg-indigo-500';
+          el.connectionLabel.textContent = 'Demo Mode (Simulated)';
+          el.offlineBanner.classList.add('hidden');
+        } else if (state.connected) {
+          el.connectionDot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+          el.connectionLabel.textContent = `Live API (${state.baseUrl.replace(/^https?:\/\//, '')})`;
+          el.offlineBanner.classList.add('hidden');
+        } else {
+          el.connectionDot.className = 'w-2 h-2 rounded-full bg-amber-500';
+          el.connectionLabel.textContent = 'API Disconnected';
+          el.offlineUrlDisplay.textContent = state.baseUrl;
+          el.offlineBanner.classList.remove('hidden');
+        }
+      }
+
+      function getSignalStyle(signal) {
+        switch (signal) {
+          case 'CORRECTION_LEVEL_2':
+            return {
+              badge: 'bg-rose-100 text-rose-800 border-rose-200',
+              dot: 'bg-rose-600',
+              cardAccent: 'border-l-4 border-l-rose-500',
+            };
+          case 'CORRECTION_LEVEL_1':
+            return {
+              badge: 'bg-amber-100 text-amber-800 border-amber-200',
+              dot: 'bg-amber-500',
+              cardAccent: 'border-l-4 border-l-amber-500',
+            };
+          case 'INSUFFICIENT_DATA':
+            return {
+              badge: 'bg-slate-100 text-slate-700 border-slate-200',
+              dot: 'bg-slate-400',
+              cardAccent: 'border-l-4 border-l-slate-400',
+            };
+          default:
+            return {
+              badge: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+              dot: 'bg-emerald-500',
+              cardAccent: 'border-l-4 border-l-emerald-500',
+            };
+        }
+      }
+
+      function renderApp() {
+        const count = state.watchlist.length;
+        const limitReached = count >= MAX_FUNDS;
+
+        // Update header counter & progress
+        el.headerCount.textContent = count;
+        el.headerProgress.style.width = `${Math.min(100, (count / MAX_FUNDS) * 100)}%`;
+        el.headerProgress.className = `h-full rounded-full transition-all duration-300 ${
+          limitReached ? 'bg-amber-500' : 'bg-indigo-600'
+        }`;
+
+        // Modal limit status
+        el.modalLimitStatus.textContent = `${count} / ${MAX_FUNDS} selected`;
+        el.modalLimitBanner.classList.toggle('hidden', !limitReached);
+
+        // Hide initial loader
+        el.initialLoader.classList.add('hidden');
+
+        // Toggle onboarding vs dashboard
+        if (count === 0) {
+          el.onboardingSection.classList.remove('hidden');
+          el.dashboardSection.classList.add('hidden');
+          lucide.createIcons();
+          return;
+        }
+
+        el.onboardingSection.classList.add('hidden');
+        el.dashboardSection.classList.remove('hidden');
+
+        // Update Add button state
+        el.dashboardAddBtn.disabled = limitReached;
+        el.dashboardAddLabel.textContent = limitReached ? 'Limit Reached (15/15)' : 'Add Mutual Funds';
+
+        // Compute KPIs & Tab Counts
+        let correctionsCount = 0;
+        let changedCount = 0;
+        let normalCount = 0;
+        let pendingCount = 0;
+
+        state.watchlist.forEach((f) => {
+          const t = state.trends[String(f.scheme_code)];
+          if (!t) {
+            pendingCount++;
+          } else {
+            if (t.signal_changed) changedCount++;
+            if (t.is_correction) {
+              correctionsCount++;
+            } else {
+              normalCount++;
+            }
+          }
+        });
+
+        el.kpiTotal.textContent = count;
+        el.kpiCorrections.textContent = correctionsCount;
+        el.kpiNormal.textContent = normalCount;
+        el.kpiRefreshed.textContent = state.lastRefreshed ? formatTime(state.lastRefreshed) : 'Not yet run';
+
+        el.tabCountAll.textContent = count;
+        el.tabCountCorrections.textContent = correctionsCount;
+        el.tabCountChanged.textContent = changedCount;
+        el.tabCountPending.textContent = pendingCount;
+
+        // Update active filter tab styling
+        document.querySelectorAll('.filter-tab').forEach((btn) => {
+          const isActive = btn.dataset.filter === state.activeFilter;
+          btn.className = isActive
+            ? 'filter-tab px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-all bg-white text-slate-900 shadow-sm'
+            : 'filter-tab px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-all text-slate-600 hover:text-slate-900';
+        });
+
+        // Filter watchlist
+        const filtered = state.watchlist.filter((f) => {
+          const t = state.trends[String(f.scheme_code)];
+          if (state.activeFilter === 'corrections') return Boolean(t && t.is_correction);
+          if (state.activeFilter === 'changed') return Boolean(t && t.signal_changed);
+          if (state.activeFilter === 'pending') return !t;
+          return true;
+        });
+
+        if (filtered.length === 0) {
+          el.watchlistGrid.innerHTML = '';
+          el.filterEmptyState.classList.remove('hidden');
+        } else {
+          el.filterEmptyState.classList.add('hidden');
+          el.watchlistGrid.innerHTML = filtered.map((fund) => renderFundCard(fund)).join('');
+        }
+
+        // Update Analyze All button state
+        el.analyzeAllBtn.disabled = state.analyzingAll;
+        el.analyzeAllBtn.innerHTML = state.analyzingAll
+          ? `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Analyzing All (${count})...</span>`
+          : `<i data-lucide="activity" class="w-4 h-4"></i><span>Analyze All Trends</span>`;
+
+        lucide.createIcons();
+      }
+
+      function renderFundCard(fund) {
+        const code = String(fund.scheme_code);
+        const name = fund.scheme_name;
+        const trend = state.trends[code];
+        const isLoading = state.loadingFunds.has(code) || state.analyzingAll;
+        const style = trend ? getSignalStyle(trend.signal) : { cardAccent: '' };
+
+        const ret20 = trend?.metrics?.return_20d_pct;
+        const ret20Color =
+          ret20 > 0 ? 'text-emerald-600' : ret20 < 0 ? 'text-rose-600' : 'text-slate-800';
+
+        return `
+          <article class="bg-white border border-slate-200 ${style.cardAccent} rounded-2xl p-5 shadow-sm flex flex-col justify-between gap-4 transition-all">
+            <!-- Card Header -->
+            <div class="flex items-start justify-between gap-3">
+              <div class="min-w-0">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold bg-slate-100 text-slate-600">
+                    #${escapeHtml(code)}
+                  </span>
+                  ${
+                    trend
+                      ? `<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border ${style.badge}">
+                           <span class="w-1.5 h-1.5 rounded-full ${style.dot}"></span>
+                           ${escapeHtml(trend.signal_label || trend.signal)}
+                         </span>`
+                      : `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-500">
+                           Not Analyzed
+                         </span>`
+                  }
+                  ${
+                    trend?.signal_changed
+                      ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200" title="Previous signal: ${escapeHtml(trend.previous_signal || 'None')}">
+                           <i data-lucide="zap" class="w-3 h-3"></i>
+                           Signal Changed${trend.previous_signal ? ` (from ${escapeHtml(trend.previous_signal)})` : ''}
+                         </span>`
+                      : ''
+                  }
+                </div>
+                <h3 class="mt-2 text-sm sm:text-base font-bold text-slate-900 leading-snug">
+                  ${escapeHtml(name)}
+                </h3>
+              </div>
+
+              <!-- Remove Button -->
+              <button
+                type="button"
+                data-action="remove"
+                data-code="${escapeHtml(code)}"
+                class="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-colors shrink-0"
+                title="Remove from watchlist"
+              >
+                <i data-lucide="trash-2" class="w-4 h-4"></i>
+              </button>
+            </div>
+
+            <!-- Card Body: Metrics or Prompt -->
+            ${
+              trend
+                ? `
+              <div class="space-y-3.5">
+                <!-- Historical Trend Start Banner -->
+                <div class="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-indigo-50/70 border border-indigo-100 text-xs text-indigo-950">
+                  <div class="flex items-center gap-2 min-w-0">
+                    <i data-lucide="calendar-clock" class="w-4 h-4 text-indigo-600 shrink-0"></i>
+                    <span class="font-semibold truncate">
+                      ${escapeHtml(trend.trend_duration_label || (trend.trend_started_on ? `Started ${trend.trend_started_on}` : 'Trend start unavailable'))}
+                    </span>
+                  </div>
+                  ${
+                    trend.trend_lookback_capped
+                      ? `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold bg-amber-100 text-amber-800 border border-amber-200" title="Trend began at or before the 250-day lookback window">
+                           250d Window Cap
+                         </span>`
+                      : trend.trend_started_on
+                      ? `<span class="text-[11px] text-indigo-700 font-mono tabular-nums">
+                           Since ${escapeHtml(trend.trend_started_on)}
+                         </span>`
+                      : ''
+                  }
+                </div>
+
+                <!-- Key Metrics Grid -->
+                <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 bg-slate-50/80 border border-slate-100 rounded-xl p-3">
+                  <div>
+                    <div class="text-[11px] font-medium text-slate-500">Latest NAV</div>
+                    <div class="text-sm font-bold text-slate-900 tabular-nums mt-0.5">${formatNav(trend.latest_nav)}</div>
+                    <div class="text-[10px] text-slate-400 tabular-nums">${escapeHtml(trend.nav_date)}</div>
+                  </div>
+                  <div>
+                    <div class="text-[11px] font-medium text-slate-500">Drawdown (1Y High)</div>
+                    <div class="text-sm font-bold tabular-nums mt-0.5 ${trend.metrics.drawdown_pct <= trend.metrics.correction_level_1 ? 'text-rose-600' : 'text-slate-900'}">
+                      ${formatPct(trend.metrics.drawdown_pct)}
+                    </div>
+                    <div class="text-[10px] text-slate-400 tabular-nums">L1/L2: ${formatPct(trend.metrics.correction_level_1)} / ${formatPct(trend.metrics.correction_level_2)}</div>
+                  </div>
+                  <div>
+                    <div class="text-[11px] font-medium text-slate-500">20-Day Return</div>
+                    <div class="text-sm font-bold tabular-nums mt-0.5 ${ret20Color}">
+                      ${formatPct(ret20, true)}
+                    </div>
+                    <div class="text-[10px] text-slate-400">Momentum</div>
+                  </div>
+                  <div>
+                    <div class="text-[11px] font-medium text-slate-500">50-Day SMA</div>
+                    <div class="text-xs font-semibold text-slate-800 tabular-nums mt-0.5">${formatNav(trend.metrics.sma_50)}</div>
+                  </div>
+                  <div>
+                    <div class="text-[11px] font-medium text-slate-500">200-Day SMA</div>
+                    <div class="text-xs font-semibold text-slate-800 tabular-nums mt-0.5">${formatNav(trend.metrics.sma_200)}</div>
+                  </div>
+                  <div>
+                    <div class="text-[11px] font-medium text-slate-500">Last Checked</div>
+                    <div class="text-xs font-semibold text-slate-700 tabular-nums mt-0.5">${formatTime(trend.last_checked)}</div>
+                  </div>
+                </div>
+
+                <!-- Expandable Details -->
+                <details class="group bg-white border border-slate-200/80 rounded-xl">
+                  <summary class="px-3.5 py-2 text-xs font-semibold text-slate-600 cursor-pointer flex items-center justify-between select-none list-none">
+                    <span>Analysis Details &amp; Reason</span>
+                    <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400 transition-transform group-open:rotate-180"></i>
+                  </summary>
+                  <div class="px-3.5 pb-3 pt-1 text-xs text-slate-600 space-y-1.5 border-t border-slate-100">
+                    <p class="leading-relaxed text-slate-700"><span class="font-semibold text-slate-900">Reason:</span> ${escapeHtml(trend.reason)}</p>
+                    <p class="text-[11px] text-slate-600 tabular-nums">
+                      <span class="font-medium text-slate-700">Trend Start:</span>
+                      ${escapeHtml(trend.trend_started_on || '—')}
+                      &middot; ${escapeHtml(trend.trend_trading_days ?? '—')} trading days
+                      &middot; ${escapeHtml(trend.trend_calendar_days ?? '—')} calendar days
+                      ${trend.trend_lookback_capped ? '(lookback window capped)' : ''}
+                    </p>
+                    <p class="text-[11px] text-slate-500 tabular-nums">
+                      <span class="font-medium text-slate-700">Period:</span>
+                      ${escapeHtml(trend.analysis_period?.start_date)} to ${escapeHtml(trend.analysis_period?.end_date)}
+                      (${escapeHtml(trend.analysis_period?.observations)} NAV records)
+                    </p>
+                  </div>
+                </details>
+              </div>
+              `
+                : `
+              <div class="bg-slate-50 border border-dashed border-slate-200 rounded-xl p-4 text-center">
+                <p class="text-xs text-slate-500">Click <span class="font-semibold text-slate-700">Analyze Trend</span> to fetch NAV history and compute signals.</p>
+              </div>
+              `
+            }
+
+            <!-- Card Footer Action -->
+            <div class="flex items-center justify-end pt-1">
+              <button
+                type="button"
+                data-action="analyze"
+                data-code="${escapeHtml(code)}"
+                data-name="${escapeHtml(name)}"
+                ${isLoading ? 'disabled' : ''}
+                class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl transition-colors ${
+                  isLoading
+                    ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
+                    : 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200/70'
+                }"
+              >
+                ${
+                  isLoading
+                    ? `<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i> Analyzing...`
+                    : `<i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> ${trend ? 'Re-analyze Trend' : 'Analyze Trend'}`
+                }
+              </button>
+            </div>
+          </article>
+        `;
+      }
+
+      // =========================================================================
+      // CORE ACTIONS
+      // =========================================================================
+      async function loadWatchlist() {
+        try {
+          const data = await apiRequest('GET', '/api/watchlist');
+          state.connected = true;
+          state.watchlist = data.funds || [];
+          updateConnectionUI();
+          renderApp();
+        } catch (err) {
+          state.connected = false;
+          updateConnectionUI();
+          el.initialLoader.classList.add('hidden');
+          // Show onboarding if nothing loaded yet
+          if (state.watchlist.length === 0) {
+            el.onboardingSection.classList.remove('hidden');
+          }
+          lucide.createIcons();
+        }
+      }
+
+      async function searchAvailableFunds(query = '') {
+        el.searchSpinner.classList.remove('hidden');
+        try {
+          const encoded = encodeURIComponent(query.trim());
+          const path = encoded ? `/api/funds/available?q=${encoded}` : '/api/funds/available';
+          const data = await apiRequest('GET', path);
+          renderSearchResults(data.funds || [], data.count || 0, query);
+        } catch (err) {
+          el.searchResultsContainer.innerHTML = `
+            <div class="p-8 text-center text-xs text-rose-600">
+              Failed to load mutual funds: ${escapeHtml(err.message)}
+            </div>
+          `;
+        } finally {
+          el.searchSpinner.classList.add('hidden');
+        }
+      }
+
+      function renderSearchResults(funds, totalCount, query) {
+        const slice = funds.slice(0, 50);
+        const existingCodes = new Set(state.watchlist.map((f) => String(f.scheme_code)));
+        const limitReached = state.watchlist.length >= MAX_FUNDS;
+
+        if (slice.length === 0) {
+          el.searchResultsContainer.innerHTML = `
+            <div class="p-10 text-center text-sm text-slate-500">
+              No mutual funds found matching "${escapeHtml(query)}".
+            </div>
+          `;
+          el.searchResultsMeta.textContent = '0 schemes found';
+          return;
+        }
+
+        el.searchResultsContainer.innerHTML = slice
+          .map((item) => {
+            const code = String(item.schemeCode);
+            const name = item.schemeName;
+            const isAdded = existingCodes.has(code);
+            const isAdding = state.addingCode === code;
+
+            return `
+              <div class="flex items-center justify-between gap-3 px-3 py-3 hover:bg-slate-50 rounded-xl transition-colors">
+                <div class="min-w-0">
+                  <div class="text-sm font-medium text-slate-900 truncate" title="${escapeHtml(name)}">
+                    ${escapeHtml(name)}
+                  </div>
+                  <div class="text-xs font-mono text-slate-500 mt-0.5">Code: ${escapeHtml(code)}</div>
+                </div>
+                <div class="shrink-0">
+                  ${
+                    isAdded
+                      ? `<span class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                           <i data-lucide="check" class="w-3.5 h-3.5"></i> Added
+                         </span>`
+                      : `<button
+                           type="button"
+                           data-modal-add="true"
+                           data-code="${escapeHtml(code)}"
+                           data-name="${escapeHtml(name)}"
+                           ${limitReached || isAdding ? 'disabled' : ''}
+                           class="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-colors ${
+                             limitReached
+                               ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
+                               : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm'
+                           }"
+                         >
+                           ${isAdding ? 'Adding...' : 'Add'}
+                         </button>`
+                  }
+                </div>
+              </div>
+            `;
+          })
+          .join('');
+
+        el.searchResultsMeta.textContent =
+          totalCount > 50
+            ? `Showing first 50 of ${totalCount.toLocaleString()} matches — refine your search to narrow results`
+            : `Showing ${slice.length} of ${totalCount.toLocaleString()} schemes`;
+
+        lucide.createIcons({ nodes: [el.searchResultsContainer] });
+      }
+
+      async function addFund(code, name) {
+        if (state.watchlist.length >= MAX_FUNDS) {
+          showToast('Limit reached (15/15). Remove a fund first.', 'error');
+          return;
+        }
+        state.addingCode = code;
+        try {
+          const data = await apiRequest('POST', '/api/watchlist', {
+            scheme_code: String(code),
+            scheme_name: name,
+          });
+          state.watchlist = data.funds || [...state.watchlist, { scheme_code: code, scheme_name: name }];
+          showToast(`Added ${name}`, 'success');
+          renderApp();
+          // Refresh modal results to reflect Added badge & limit state
+          searchAvailableFunds(el.fundSearchInput.value);
+        } catch (err) {
+          showToast(err.message, 'error');
+        } finally {
+          state.addingCode = null;
+        }
+      }
+
+      async function removeFund(code) {
+        try {
+          const data = await apiRequest('DELETE', `/api/watchlist/${encodeURIComponent(code)}`);
+          state.watchlist = data.funds || state.watchlist.filter((f) => String(f.scheme_code) !== code);
+          delete state.trends[code];
+          showToast('Mutual fund removed from watchlist', 'info');
+          renderApp();
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      }
+
+      async function analyzeSingleFund(code, name) {
+        state.loadingFunds.add(code);
+        renderApp();
+        try {
+          const result = await apiRequest('POST', '/api/funds/trend', {
+            scheme_code: String(code),
+            scheme_name: name,
+          });
+          state.trends[code] = result;
+          state.lastRefreshed = new Date().toISOString();
+          showToast(`Trend updated: ${result.signal_label || result.signal}`, 'success');
+        } catch (err) {
+          showToast(`Analysis failed: ${err.message}`, 'error');
+        } finally {
+          state.loadingFunds.delete(code);
+          renderApp();
+        }
+      }
+
+      async function analyzeAllFunds() {
+        if (state.watchlist.length === 0 || state.analyzingAll) return;
+        state.analyzingAll = true;
+        el.batchErrorsBanner.classList.add('hidden');
+        renderApp();
+
+        try {
+          const data = await apiRequest('GET', '/api/watchlist/trends');
+          (data.results || []).forEach((item) => {
+            state.trends[String(item.scheme_code)] = item;
+          });
+          state.lastRefreshed = new Date().toISOString();
+
+          if (data.errors && data.errors.length > 0) {
+            el.batchErrorsList.innerHTML = data.errors
+              .map((e) => `<li><strong>${escapeHtml(e.scheme_name)}</strong> (#${escapeHtml(e.scheme_code)}): ${escapeHtml(e.error)}</li>`)
+              .join('');
+            el.batchErrorsBanner.classList.remove('hidden');
+          }
+
+          showToast(`Analyzed ${data.count || 0} mutual fund(s)`, 'success');
+        } catch (err) {
+          showToast(`Batch analysis failed: ${err.message}`, 'error');
+        } finally {
+          state.analyzingAll = false;
+          renderApp();
+        }
+      }
+
+      // =========================================================================
+      // MODAL CONTROLS & EVENT LISTENERS
+      // =========================================================================
+      function openAddModal() {
+        el.addModal.classList.remove('hidden');
+        el.fundSearchInput.value = '';
+        el.fundSearchInput.focus();
+        searchAvailableFunds('');
+      }
+
+      function closeAddModal() {
+        el.addModal.classList.add('hidden');
+      }
+
+      function openSettingsModal() {
+        el.apiBaseUrlInput.value = state.baseUrl;
+        el.settingsModal.classList.remove('hidden');
+      }
+
+      function closeSettingsModal() {
+        el.settingsModal.classList.add('hidden');
+      }
+
+      // Onboarding & Dashboard Add buttons
+      el.onboardingAddBtn.addEventListener('click', openAddModal);
+      el.dashboardAddBtn.addEventListener('click', openAddModal);
+      el.closeAddModal.addEventListener('click', closeAddModal);
+      el.doneAddModal.addEventListener('click', closeAddModal);
+      el.addModal.addEventListener('click', (e) => {
+        if (e.target === el.addModal) closeAddModal();
+      });
+
+      // Debounced search (300ms)
+      el.fundSearchInput.addEventListener('input', (e) => {
+        clearTimeout(state.searchTimer);
+        state.searchTimer = setTimeout(() => {
+          searchAvailableFunds(e.target.value);
+        }, 300);
+      });
+
+      // Delegate Add button inside search modal
+      el.searchResultsContainer.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-modal-add]');
+        if (!btn || btn.disabled) return;
+        addFund(btn.dataset.code, btn.dataset.name);
+      });
+
+      // Delegate Analyze & Remove inside watchlist grid
+      el.watchlistGrid.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-action]');
+        if (!btn) return;
+        const action = btn.dataset.action;
+        const code = btn.dataset.code;
+        if (action === 'remove') {
+          removeFund(code);
+        } else if (action === 'analyze') {
+          analyzeSingleFund(code, btn.dataset.name);
+        }
+      });
+
+      // Analyze All
+      el.analyzeAllBtn.addEventListener('click', analyzeAllFunds);
+
+      // Filter tabs
+      document.querySelectorAll('.filter-tab').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.activeFilter = btn.dataset.filter;
+          renderApp();
+        });
+      });
+      el.resetFilterBtn.addEventListener('click', () => {
+        state.activeFilter = 'all';
+        renderApp();
+      });
+
+      // Dismiss batch errors
+      el.dismissBatchErrors.addEventListener('click', () => {
+        el.batchErrorsBanner.classList.add('hidden');
+      });
+
+      // Demo Mode Toggle & Offline Banner actions
+      function setDemoMode(enabled) {
+        state.demoMode = enabled;
+        state.trends = {};
+        state.lastRefreshed = null;
+        state.activeFilter = 'all';
+        updateConnectionUI();
+        loadWatchlist();
+        showToast(enabled ? 'Demo Mode enabled (simulated API)' : 'Switched to Live API', 'info');
+      }
+
+      el.demoToggle.addEventListener('change', (e) => setDemoMode(e.target.checked));
+      el.bannerDemoBtn.addEventListener('click', () => setDemoMode(true));
+      el.bannerRetryBtn.addEventListener('click', () => {
+        state.demoMode = false;
+        loadWatchlist();
+      });
+
+      // Settings Modal
+      el.openSettingsBtn.addEventListener('click', openSettingsModal);
+      el.closeSettingsModal.addEventListener('click', closeSettingsModal);
+      el.cancelSettingsBtn.addEventListener('click', closeSettingsModal);
+      el.settingsModal.addEventListener('click', (e) => {
+        if (e.target === el.settingsModal) closeSettingsModal();
+      });
+      el.settingsForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const cleaned = el.apiBaseUrlInput.value.trim().replace(/\/+$/, '');
+        if (!cleaned) return;
+        state.baseUrl = cleaned;
+        localStorage.setItem(STORAGE_URL_KEY, cleaned);
+        state.demoMode = false;
+        closeSettingsModal();
+        loadWatchlist();
+        showToast(`API URL updated to ${cleaned}`, 'info');
+      });
+
+      // =========================================================================
+      // BOOTSTRAP
+      // =========================================================================
+      window.addEventListener('DOMContentLoaded', () => {
+        lucide.createIcons();
+        updateConnectionUI();
+        loadWatchlist();
+      });
+    })();
+  </script>
+</body>
+</html>

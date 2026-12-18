@@ -1,0 +1,26 @@
+{
+  "100028": {
+    "last_signal": "MODERATE_GROWTH",
+    "trend_started_on": "26-05-2008",
+    "last_checked": "2026-12-17T18:37:33",
+    "last_nav_date": "29-05-2008"
+  },
+  "100029": {
+    "last_signal": "STRONG_GROWTH",
+    "trend_started_on": "24-03-2008",
+    "last_checked": "2026-12-17T18:37:38",
+    "last_nav_date": "29-05-2008"
+  },
+  "100822": {
+    "last_signal": "STRONG_GROWTH",
+    "trend_started_on": "04-12-2026",
+    "last_checked": "2026-12-17T18:38:11",
+    "last_nav_date": "16-12-2026"
+  },
+  "113069": {
+    "last_signal": "STRONG_GROWTH",
+    "trend_started_on": "04-12-2026",
+    "last_checked": "2026-12-17T21:11:01",
+    "last_nav_date": "16-12-2026"
+  }
+}
