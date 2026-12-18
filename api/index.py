@@ -1,8 +1,13 @@
 import asyncio
+import base64
+import hashlib
+import hmac
+import json
 import logging
 import os
+import secrets
 import sys
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
 
@@ -10,7 +15,7 @@ import httpx
 import pandas as pd
 import psycopg2
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from psycopg2.extras import RealDictCursor
 from pydantic import BaseModel
@@ -32,6 +37,7 @@ from mfapi_client import fetch_nav_history
 MAX_FUNDS = 15
 BATCH_CONCURRENCY = 5
 MFAPI_BASE_URL = "https://api.mfapi.in"
+TOKEN_TTL_SECONDS = 60 * 60 * 24 * 7  # 7 days
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(message)s")
 
@@ -47,6 +53,83 @@ app.add_middleware(
 # Simple in-memory cache for the ~37k scheme list (refreshes every 24h)
 _funds_cache: dict = {"data": [], "expires_at": datetime.min}
 _db_initialized = False
+
+
+# --- Auth Helpers ---
+
+def _get_auth_secret() -> str:
+    secret = os.environ.get("AUTH_SECRET")
+    if secret:
+        return secret
+    if os.environ.get("VERCEL"):
+        raise HTTPException(status_code=500, detail="AUTH_SECRET is not configured.")
+    return "dev-secret-change-in-prod"
+
+
+def _hash_password(password: str) -> str:
+    salt = secrets.token_hex(16)
+    dk = hashlib.scrypt(
+        password.encode("utf-8"),
+        salt=salt.encode("utf-8"),
+        n=16384,
+        r=8,
+        p=1,
+    )
+    return f"{salt}${dk.hex()}"
+
+
+def _verify_password(password: str, stored: str) -> bool:
+    try:
+        salt, expected_hex = stored.split("$", 1)
+    except ValueError:
+        return False
+    dk = hashlib.scrypt(
+        password.encode("utf-8"),
+        salt=salt.encode("utf-8"),
+        n=16384,
+        r=8,
+        p=1,
+    )
+    return hmac.compare_digest(dk.hex(), expected_hex)
+
+
+def _create_token(user_id: int, email: str) -> str:
+    now = int(datetime.now(timezone.utc).timestamp())
+    payload = {"uid": user_id, "email": email, "exp": now + TOKEN_TTL_SECONDS}
+    raw = base64.urlsafe_b64encode(json.dumps(payload).encode("utf-8")).decode("ascii")
+    sig = hmac.new(
+        _get_auth_secret().encode("utf-8"),
+        raw.encode("ascii"),
+        hashlib.sha256,
+    ).hexdigest()
+    return f"{raw}.{sig}"
+
+
+def _decode_token(token: str) -> dict:
+    try:
+        raw, sig = token.split(".", 1)
+        expected_sig = hmac.new(
+            _get_auth_secret().encode("utf-8"),
+            raw.encode("ascii"),
+            hashlib.sha256,
+        ).hexdigest()
+        if not hmac.compare_digest(sig, expected_sig):
+            raise ValueError("Invalid token signature")
+        payload = json.loads(base64.urlsafe_b64decode(raw.encode("ascii")).decode("utf-8"))
+        now = int(datetime.now(timezone.utc).timestamp())
+        if int(payload.get("exp", 0)) < now:
+            raise ValueError("Token expired")
+        return payload
+    except Exception:
+        raise HTTPException(status_code=401, detail="Invalid or expired token.")
+
+
+def get_current_user(authorization: Optional[str] = Header(default=None)) -> dict:
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Missing Bearer token.")
+    token = authorization.removeprefix("Bearer ").strip()
+    payload = _decode_token(token)
+    return {"id": int(payload["uid"]), "email": str(payload["email"])}
 
 
 # --- Database Helpers (Neon Postgres) ---
@@ -77,44 +160,70 @@ def ensure_tables():
     with get_db_connection() as conn:
         with conn.cursor() as cur:
             cur.execute("""
-                CREATE TABLE IF NOT EXISTS watchlist (
-                    scheme_code TEXT PRIMARY KEY,
-                    scheme_name TEXT NOT NULL,
+                CREATE TABLE IF NOT EXISTS users (
+                    id SERIAL PRIMARY KEY,
+                    email TEXT NOT NULL UNIQUE,
+                    password_hash TEXT NOT NULL,
                     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 );
             """)
             cur.execute("""
-                CREATE TABLE IF NOT EXISTS signal_history (
-                    scheme_code TEXT PRIMARY KEY,
+                CREATE TABLE IF NOT EXISTS user_watchlist (
+                    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    scheme_code TEXT NOT NULL,
+                    scheme_name TEXT NOT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    PRIMARY KEY (user_id, scheme_code)
+                );
+            """)
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS user_signal_history (
+                    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    scheme_code TEXT NOT NULL,
                     last_signal TEXT,
                     trend_started_on TEXT,
                     last_checked TEXT,
-                    last_nav_date TEXT
+                    last_nav_date TEXT,
+                    PRIMARY KEY (user_id, scheme_code)
                 );
             """)
         conn.commit()
     _db_initialized = True
 
 
-def db_get_watchlist() -> list[dict]:
+def db_get_watchlist(user_id: int) -> list[dict]:
     ensure_tables()
     with get_db_connection() as conn:
         with conn.cursor() as cur:
-            cur.execute("SELECT scheme_code, scheme_name FROM watchlist ORDER BY created_at ASC;")
+            cur.execute(
+                """
+                SELECT scheme_code, scheme_name
+                FROM user_watchlist
+                WHERE user_id = %s
+                ORDER BY created_at ASC;
+                """,
+                (user_id,),
+            )
             return [dict(row) for row in cur.fetchall()]
 
 
-def db_add_fund(scheme_code: str, scheme_name: str) -> list[dict]:
+def db_add_fund(user_id: int, scheme_code: str, scheme_name: str) -> list[dict]:
     code = str(scheme_code).strip()
     name = str(scheme_name).strip()
     ensure_tables()
     with get_db_connection() as conn:
         with conn.cursor() as cur:
-            cur.execute("SELECT 1 FROM watchlist WHERE scheme_code = %s;", (code,))
+            cur.execute(
+                "SELECT 1 FROM user_watchlist WHERE user_id = %s AND scheme_code = %s;",
+                (user_id, code),
+            )
             if cur.fetchone():
                 raise HTTPException(status_code=409, detail="Mutual fund is already in your watchlist.")
 
-            cur.execute("SELECT COUNT(*) AS count FROM watchlist;")
+            cur.execute(
+                "SELECT COUNT(*) AS count FROM user_watchlist WHERE user_id = %s;",
+                (user_id,),
+            )
             if cur.fetchone()["count"] >= MAX_FUNDS:
                 raise HTTPException(
                     status_code=400,
@@ -122,31 +231,40 @@ def db_add_fund(scheme_code: str, scheme_name: str) -> list[dict]:
                 )
 
             cur.execute(
-                "INSERT INTO watchlist (scheme_code, scheme_name) VALUES (%s, %s);",
-                (code, name),
+                "INSERT INTO user_watchlist (user_id, scheme_code, scheme_name) VALUES (%s, %s, %s);",
+                (user_id, code, name),
             )
         conn.commit()
-    return db_get_watchlist()
+    return db_get_watchlist(user_id)
 
 
-def db_remove_fund(scheme_code: str) -> list[dict]:
+def db_remove_fund(user_id: int, scheme_code: str) -> list[dict]:
     code = str(scheme_code).strip()
     ensure_tables()
     with get_db_connection() as conn:
         with conn.cursor() as cur:
-            cur.execute("DELETE FROM watchlist WHERE scheme_code = %s;", (code,))
+            cur.execute(
+                "DELETE FROM user_watchlist WHERE user_id = %s AND scheme_code = %s;",
+                (user_id, code),
+            )
             if cur.rowcount == 0:
                 raise HTTPException(status_code=404, detail="Mutual fund not found in watchlist.")
-            cur.execute("DELETE FROM signal_history WHERE scheme_code = %s;", (code,))
+            cur.execute(
+                "DELETE FROM user_signal_history WHERE user_id = %s AND scheme_code = %s;",
+                (user_id, code),
+            )
         conn.commit()
-    return db_get_watchlist()
+    return db_get_watchlist(user_id)
 
 
-def db_get_signal_history() -> dict:
+def db_get_signal_history(user_id: int) -> dict:
     ensure_tables()
     with get_db_connection() as conn:
         with conn.cursor() as cur:
-            cur.execute("SELECT * FROM signal_history;")
+            cur.execute(
+                "SELECT * FROM user_signal_history WHERE user_id = %s;",
+                (user_id,),
+            )
             rows = cur.fetchall()
     return {
         row["scheme_code"]: {
@@ -159,7 +277,7 @@ def db_get_signal_history() -> dict:
     }
 
 
-def db_upsert_signal_history(entries: dict[str, dict]):
+def db_upsert_signal_history(user_id: int, entries: dict[str, dict]):
     if not entries:
         return
     ensure_tables()
@@ -168,17 +286,18 @@ def db_upsert_signal_history(entries: dict[str, dict]):
             for code, entry in entries.items():
                 cur.execute(
                     """
-                    INSERT INTO signal_history (
-                        scheme_code, last_signal, trend_started_on, last_checked, last_nav_date
+                    INSERT INTO user_signal_history (
+                        user_id, scheme_code, last_signal, trend_started_on, last_checked, last_nav_date
                     )
-                    VALUES (%s, %s, %s, %s, %s)
-                    ON CONFLICT (scheme_code) DO UPDATE SET
+                    VALUES (%s, %s, %s, %s, %s, %s)
+                    ON CONFLICT (user_id, scheme_code) DO UPDATE SET
                         last_signal = EXCLUDED.last_signal,
                         trend_started_on = EXCLUDED.trend_started_on,
                         last_checked = EXCLUDED.last_checked,
                         last_nav_date = EXCLUDED.last_nav_date;
                     """,
                     (
+                        user_id,
                         code,
                         entry.get("last_signal"),
                         entry.get("trend_started_on"),
@@ -352,12 +471,63 @@ def _evaluate_fund(code: str, expected: str, previous_signal: Optional[str]) -> 
 
 # --- Request Models ---
 
+class AuthCredentials(BaseModel):
+    email: str
+    password: str
+
+
 class FundSelection(BaseModel):
     scheme_code: str
     scheme_name: str
 
 
-# --- Endpoints ---
+# --- Auth Endpoints ---
+
+@app.post("/api/auth/register", status_code=201)
+def register_user(creds: AuthCredentials):
+    email = creds.email.strip().lower()
+    if "@" not in email or len(creds.password) < 8:
+        raise HTTPException(status_code=400, detail="Valid email and 8+ char password required.")
+
+    ensure_tables()
+    pw_hash = _hash_password(creds.password)
+    with get_db_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id FROM users WHERE email = %s;", (email,))
+            if cur.fetchone():
+                raise HTTPException(status_code=409, detail="Email is already registered.")
+            cur.execute(
+                "INSERT INTO users (email, password_hash) VALUES (%s, %s) RETURNING id, email;",
+                (email, pw_hash),
+            )
+            user = dict(cur.fetchone())
+        conn.commit()
+
+    token = _create_token(user["id"], user["email"])
+    return {"access_token": token, "token_type": "bearer", "user": user}
+
+
+@app.post("/api/auth/login")
+def login_user(creds: AuthCredentials):
+    email = creds.email.strip().lower()
+    ensure_tables()
+    with get_db_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id, email, password_hash FROM users WHERE email = %s;", (email,))
+            row = cur.fetchone()
+
+    if not row or not _verify_password(creds.password, row["password_hash"]):
+        raise HTTPException(status_code=401, detail="Invalid email or password.")
+
+    token = _create_token(row["id"], row["email"])
+    return {
+        "access_token": token,
+        "token_type": "bearer",
+        "user": {"id": row["id"], "email": row["email"]},
+    }
+
+
+# --- Fund & Watchlist Endpoints ---
 
 @app.get("/api/funds/available")
 async def get_available_funds(q: Optional[str] = Query(default=None, description="Optional search filter")):
@@ -383,9 +553,9 @@ async def get_available_funds(q: Optional[str] = Query(default=None, description
 
 
 @app.get("/api/watchlist")
-def get_watchlist():
-    """Returns the user's selected mutual funds (empty list triggers onboarding prompt)."""
-    funds = db_get_watchlist()
+def get_watchlist(user: dict = Depends(get_current_user)):
+    """Returns the signed-in user's mutual funds (empty list triggers onboarding prompt)."""
+    funds = db_get_watchlist(user["id"])
     return {
         "funds": funds,
         "count": len(funds),
@@ -395,25 +565,25 @@ def get_watchlist():
 
 
 @app.post("/api/watchlist", status_code=201)
-def add_to_watchlist(fund: FundSelection):
-    """Adds a mutual fund to the watchlist table, enforcing the 15-fund cap."""
-    funds = db_add_fund(fund.scheme_code, fund.scheme_name)
+def add_to_watchlist(fund: FundSelection, user: dict = Depends(get_current_user)):
+    """Adds a mutual fund to the user's watchlist, enforcing the 15-fund cap."""
+    funds = db_add_fund(user["id"], fund.scheme_code, fund.scheme_name)
     return {"message": "Fund added", "count": len(funds), "funds": funds}
 
 
 @app.delete("/api/watchlist/{scheme_code}")
-def remove_from_watchlist(scheme_code: str):
-    """Removes a mutual fund from the watchlist table."""
-    updated = db_remove_fund(scheme_code)
+def remove_from_watchlist(scheme_code: str, user: dict = Depends(get_current_user)):
+    """Removes a mutual fund from the user's watchlist."""
+    updated = db_remove_fund(user["id"], scheme_code)
     return {"message": "Fund removed", "count": len(updated), "funds": updated}
 
 
 @app.post("/api/funds/trend")
-def analyze_fund_trend(fund: FundSelection):
+def analyze_fund_trend(fund: FundSelection, user: dict = Depends(get_current_user)):
     """Validates the scheme and runs trend analysis on demand for a single fund."""
     code = str(fund.scheme_code).strip()
     expected = fund.scheme_name
-    state = db_get_signal_history()
+    state = db_get_signal_history(user["id"])
     previous = state.get(code, {}).get("last_signal")
 
     try:
@@ -424,7 +594,7 @@ def analyze_fund_trend(fund: FundSelection):
         logging.exception("Trend analysis failed for scheme %s", code)
         raise HTTPException(status_code=502, detail=f"Could not analyze scheme {code}: {exc}")
 
-    db_upsert_signal_history({code: state_entry})
+    db_upsert_signal_history(user["id"], {code: state_entry})
 
     return {
         **payload,
@@ -433,13 +603,13 @@ def analyze_fund_trend(fund: FundSelection):
 
 
 @app.get("/api/watchlist/trends")
-async def analyze_watchlist_trends():
-    """Analyzes all mutual funds in the watchlist concurrently in a single call."""
-    funds = db_get_watchlist()
+async def analyze_watchlist_trends(user: dict = Depends(get_current_user)):
+    """Analyzes all mutual funds in the signed-in user's watchlist concurrently."""
+    funds = db_get_watchlist(user["id"])
     if not funds:
         return {"count": 0, "failed": 0, "results": [], "errors": []}
 
-    state = db_get_signal_history()
+    state = db_get_signal_history(user["id"])
     semaphore = asyncio.Semaphore(BATCH_CONCURRENCY)
 
     async def process_one(fund: dict):
@@ -475,7 +645,7 @@ async def analyze_watchlist_trends():
                 "error": item["error"],
             })
 
-    db_upsert_signal_history(updates)
+    db_upsert_signal_history(user["id"], updates)
 
     return {
         "count": len(results),

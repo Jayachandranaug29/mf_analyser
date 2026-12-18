@@ -49,7 +49,7 @@
           </div>
         </div>
 
-        <!-- Right Controls: Demo Toggle, API Settings, Watchlist Counter -->
+        <!-- Right Controls: Account, Demo Toggle, API Settings, Watchlist Counter -->
         <div class="flex flex-wrap items-center gap-2 sm:gap-3">
           <!-- Watchlist Progress Pill -->
           <div class="hidden md:flex items-center gap-2.5 bg-slate-100/80 border border-slate-200 rounded-xl px-3 py-1.5">
@@ -59,6 +59,38 @@
             <div class="w-16 h-1.5 bg-slate-200 rounded-full overflow-hidden">
               <div id="header-progress" class="h-full bg-indigo-600 rounded-full transition-all duration-300" style="width: 0%"></div>
             </div>
+          </div>
+
+          <!-- Account Pill / Auth Triggers -->
+          <div id="auth-signed-out-controls" class="flex items-center gap-1.5">
+            <button
+              id="open-login-btn"
+              type="button"
+              class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 transition-colors"
+            >
+              <i data-lucide="log-in" class="w-3.5 h-3.5 text-slate-500"></i>
+              <span>Sign In</span>
+            </button>
+            <button
+              id="open-register-btn"
+              type="button"
+              class="inline-flex items-center gap-1.5 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl px-3 py-2 transition-colors shadow-sm"
+            >
+              <i data-lucide="user-plus" class="w-3.5 h-3.5"></i>
+              <span>Register</span>
+            </button>
+          </div>
+
+          <div id="auth-signed-in-controls" class="hidden items-center gap-2 bg-indigo-50/80 border border-indigo-200 rounded-xl px-3 py-1.5">
+            <span id="user-email-label" class="text-xs font-semibold text-indigo-900 max-w-[160px] truncate"></span>
+            <button
+              id="logout-btn"
+              type="button"
+              class="text-xs font-semibold text-indigo-700 hover:text-rose-600 transition-colors"
+              title="Sign out"
+            >
+              Sign Out
+            </button>
           </div>
 
           <!-- Demo Mode Toggle -->
@@ -96,7 +128,7 @@
           <h2 class="text-sm font-semibold text-amber-900">Backend API not reachable</h2>
           <p class="text-xs sm:text-sm text-amber-800 mt-0.5">
             Could not connect to <code id="offline-url-display" class="font-mono bg-amber-100/80 px-1.5 py-0.5 rounded text-xs">http://localhost:8000</code>.
-            Start your FastAPI server (<code class="font-mono text-xs">uvicorn api:app --reload</code>) or try Demo Mode to explore the UI immediately.
+            Start your FastAPI server or try Demo Mode to explore the UI immediately.
           </p>
         </div>
       </div>
@@ -141,6 +173,35 @@
       <i data-lucide="loader-2" class="w-8 h-8 animate-spin text-indigo-600 mb-3"></i>
       <p class="text-sm font-medium">Loading your mutual fund watchlist...</p>
     </div>
+
+    <!-- Sign-In Required Gate (Shown when in Live API mode without a token) -->
+    <section id="auth-gate-section" class="hidden py-10 sm:py-16">
+      <div class="max-w-md mx-auto bg-white border border-slate-200 rounded-2xl p-8 text-center shadow-sm">
+        <div class="w-14 h-14 mx-auto rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mb-5">
+          <i data-lucide="shield-check" class="w-7 h-7"></i>
+        </div>
+        <h2 class="text-xl font-bold text-slate-900 tracking-tight">Sign In for Your Watchlist</h2>
+        <p class="text-sm text-slate-600 mt-2 leading-relaxed">
+          Each account maintains its own watchlist (up to 15 funds) and signal history in Neon Postgres.
+        </p>
+        <div class="mt-6 flex items-center justify-center gap-3">
+          <button
+            id="gate-login-btn"
+            type="button"
+            class="px-5 py-2.5 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-sm transition-colors"
+          >
+            Sign In
+          </button>
+          <button
+            id="gate-register-btn"
+            type="button"
+            class="px-5 py-2.5 text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors"
+          >
+            Create Account
+          </button>
+        </div>
+      </div>
+    </section>
 
     <!-- Empty State / First-Time Onboarding Card -->
     <section id="onboarding-section" class="hidden py-10 sm:py-16">
@@ -282,10 +343,68 @@
     </div>
   </footer>
 
+  <!-- ================= MODAL: AUTH (LOGIN / REGISTER) ================= -->
+  <div id="auth-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-md overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div>
+          <h3 id="auth-modal-title" class="text-base font-bold text-slate-900">Sign In</h3>
+          <p id="auth-modal-subtitle" class="text-xs text-slate-500 mt-0.5">Access your personal mutual fund watchlist.</p>
+        </div>
+        <button id="close-auth-modal" type="button" class="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <!-- Mode Switch Tabs -->
+      <div class="grid grid-cols-2 bg-slate-100 p-1 mx-5 mt-4 rounded-xl">
+        <button id="tab-auth-login" type="button" class="py-1.5 text-xs font-semibold rounded-lg bg-white text-slate-900 shadow-sm">
+          Sign In
+        </button>
+        <button id="tab-auth-register" type="button" class="py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900">
+          Create Account
+        </button>
+      </div>
+
+      <form id="auth-form" class="p-5 space-y-4">
+        <div>
+          <label for="auth-email-input" class="block text-xs font-semibold text-slate-700 mb-1.5">Email</label>
+          <input
+            id="auth-email-input"
+            type="email"
+            required
+            autocomplete="email"
+            placeholder="you@example.com"
+            class="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          />
+        </div>
+        <div>
+          <label for="auth-password-input" class="block text-xs font-semibold text-slate-700 mb-1.5">Password</label>
+          <input
+            id="auth-password-input"
+            type="password"
+            required
+            minlength="8"
+            autocomplete="current-password"
+            placeholder="At least 8 characters"
+            class="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          />
+        </div>
+        <p id="auth-error-msg" class="hidden text-xs font-medium text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2"></p>
+        <button
+          id="auth-submit-btn"
+          type="submit"
+          class="w-full py-2.5 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 rounded-xl shadow-sm transition-colors"
+        >
+          Sign In
+        </button>
+      </form>
+    </div>
+  </div>
+
   <!-- ================= MODAL: SEARCH & ADD MUTUAL FUNDS ================= -->
   <div id="add-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
     <div class="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden">
-      <!-- Modal Header -->
       <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
         <div>
           <h3 class="text-base font-bold text-slate-900">Add Mutual Funds</h3>
@@ -298,13 +417,11 @@
         </button>
       </div>
 
-      <!-- Limit Reached Banner inside Modal -->
       <div id="modal-limit-banner" class="hidden px-5 py-2.5 bg-amber-50 border-b border-amber-200 text-xs font-medium text-amber-800 flex items-center gap-2">
         <i data-lucide="info" class="w-4 h-4 text-amber-600 shrink-0"></i>
         Limit reached (15/15). Remove a fund from your watchlist before adding a new one.
       </div>
 
-      <!-- Search Input -->
       <div class="p-4 border-b border-slate-100 bg-slate-50/60">
         <div class="relative">
           <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
@@ -320,12 +437,8 @@
         </div>
       </div>
 
-      <!-- Results List -->
-      <div id="search-results-container" class="flex-1 overflow-y-auto divide-y divide-slate-100 px-2 py-1">
-        <!-- Populated dynamically -->
-      </div>
+      <div id="search-results-container" class="flex-1 overflow-y-auto divide-y divide-slate-100 px-2 py-1"></div>
 
-      <!-- Modal Footer -->
       <div class="px-5 py-3 border-t border-slate-200 bg-slate-50 flex items-center justify-between text-xs text-slate-500">
         <span id="search-results-meta">Showing up to 50 schemes</span>
         <button id="done-add-modal" type="button" class="px-4 py-2 font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 rounded-xl transition-colors">
@@ -353,11 +466,11 @@
             id="api-base-url-input"
             type="url"
             required
-            placeholder="https://vercel.app"
+            placeholder="https://mf-analyser-alpha.vercel.app"
             class="w-full px-3.5 py-2.5 text-sm font-mono bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
           />
           <p class="text-xs text-slate-500 mt-1.5">
-            Default is <code class="font-mono">http://localhost:8000</code>. Trailing slashes are trimmed automatically.
+            Default is <code class="font-mono">http://localhost:8000</code> locally or your deployed origin on Vercel.
           </p>
         </div>
         <div class="flex items-center justify-end gap-2 pt-2">
@@ -380,10 +493,9 @@
     (() => {
       const MAX_FUNDS = 15;
       const STORAGE_URL_KEY = 'mf_monitor_base_url';
+      const STORAGE_TOKEN_KEY = 'mf_auth_token';
+      const STORAGE_USER_KEY = 'mf_auth_user';
 
-      // =========================================================================
-      // DEMO MODE DATASET (~20 Realistic Indian Mutual Funds + Trend Simulation)
-      // =========================================================================
       const DEMO_AVAILABLE_FUNDS = [
         { schemeCode: 125497, schemeName: 'SBI SMALL CAP FUND - Direct Plan - Growth' },
         { schemeCode: 122639, schemeName: 'Parag Parikh Flexi Cap Fund - Direct Plan - Growth' },
@@ -407,34 +519,21 @@
         { schemeCode: 145552, schemeName: 'Motilal Oswal Nifty Midcap 150 Index Fund - Direct Plan - Growth' },
       ];
 
-      // Deterministic demo trend profiles so users see all signal states cleanly
       const DEMO_PROFILES = {
         '125497': { signal: 'CORRECTION_LEVEL_1', label: 'Correction Level 1', drawdown: -7.42, l1: -6.5, l2: -12.0, ret20: -3.15, nav: 184.5621, sma50: 192.1045, sma200: 178.4420, changed: true, prev: 'NORMAL', reason: 'NAV has pulled back 7.42% from its 1-year high, crossing fund-specific Correction Level 1 (-6.50%).' },
         '120828': { signal: 'CORRECTION_LEVEL_2', label: 'Correction Level 2', drawdown: -14.85, l1: -8.0, l2: -14.0, ret20: -6.40, nav: 241.8834, sma50: 263.4102, sma200: 254.9011, changed: true, prev: 'CORRECTION_LEVEL_1', reason: 'Deep pullback of 14.85% from 1-year peak, breaching Correction Level 2 (-14.00%) and trading below 200-DMA.' },
         '122639': { signal: 'NORMAL', label: 'Normal / Uptrend', drawdown: -1.64, l1: -5.0, l2: -10.0, ret20: 2.38, nav: 86.4192, sma50: 84.9023, sma200: 79.1154, changed: false, prev: 'NORMAL', reason: 'Trading within 1.64% of 1-year high and comfortably above both 50-day and 200-day moving averages.' },
-        '118778': { signal: 'CORRECTION_LEVEL_1', label: 'Correction Level 1', drawdown: -8.12, l1: -7.0, l2: -13.5, ret20: -4.05, nav: 169.2305, sma50: 176.8840, sma200: 165.0190, changed: true, prev: 'NORMAL', reason: 'Drawdown of 8.12% exceeds Level 1 threshold (-7.00%) with negative 20-day momentum.' },
-        '119018': { signal: 'NORMAL', label: 'Normal / Uptrend', drawdown: -2.18, l1: -5.5, l2: -11.0, ret20: 1.72, nav: 1124.5321, sma50: 1110.2200, sma200: 1065.4100, changed: false, prev: 'NORMAL', reason: 'Healthy trend structure; drawdown remains mild and well above correction thresholds.' },
-        '120684': { signal: 'CORRECTION_LEVEL_2', label: 'Correction Level 2', drawdown: -16.30, l1: -8.5, l2: -15.0, ret20: -5.88, nav: 204.7712, sma50: 221.3091, sma200: 215.6640, changed: true, prev: 'CORRECTION_LEVEL_1', reason: 'Sectoral weakness pushed drawdown to -16.30%, triggering Correction Level 2 (-15.00%).' },
-        '145552': { signal: 'INSUFFICIENT_DATA', label: 'Insufficient Data', drawdown: -0.95, l1: -6.0, l2: -12.0, ret20: 0.85, nav: 34.1290, sma50: 33.8012, sma200: 31.4401, changed: false, prev: null, reason: 'Fewer than 200 NAV observations available in the current window for full trend validation.' },
       };
 
-      // In-memory store for Demo Mode (starts empty for onboarding experience)
       let demoWatchlist = [];
       let demoSignalHistory = {};
 
-      // =========================================================================
-      // APPLICATION STATE
-      // =========================================================================
-            // =========================================================================
-      // APPLICATION STATE
-      // =========================================================================
       function getDefaultBaseUrl() {
         const saved = localStorage.getItem(STORAGE_URL_KEY);
         const isLocalEnv =
           window.location.protocol === 'file:' ||
           ['localhost', '127.0.0.1', ''].includes(window.location.hostname);
 
-        // 1. LOCAL ENVIRONMENT -> Use local FastAPI server (default http://localhost:8000)
         if (isLocalEnv) {
           if (saved && saved.includes('vercel.app')) {
             localStorage.removeItem(STORAGE_URL_KEY);
@@ -443,7 +542,6 @@
           return (saved || 'http://localhost:8000').replace(/\/+$/, '');
         }
 
-        // 2. VERCEL ENVIRONMENT -> Always use the live Vercel origin (https://vercel.app)
         if (
           saved &&
           (saved.includes('localhost') ||
@@ -458,10 +556,21 @@
         return (saved || window.location.origin).replace(/\/+$/, '');
       }
 
+      function loadStoredUser() {
+        try {
+          return JSON.parse(localStorage.getItem(STORAGE_USER_KEY) || 'null');
+        } catch {
+          return null;
+        }
+      }
+
       const state = {
         baseUrl: getDefaultBaseUrl(),
         demoMode: false,
         connected: false,
+        token: localStorage.getItem(STORAGE_TOKEN_KEY) || '',
+        user: loadStoredUser(),
+        authMode: 'login',
         watchlist: [],
         trends: {},
         loadingFunds: new Set(),
@@ -472,15 +581,17 @@
         addingCode: null,
       };
 
-
-      // =========================================================================
-      // DOM REFERENCES
-      // =========================================================================
       const el = {
         connectionDot: document.getElementById('connection-dot'),
         connectionLabel: document.getElementById('connection-label'),
         headerCount: document.getElementById('header-count'),
         headerProgress: document.getElementById('header-progress'),
+        authSignedOutControls: document.getElementById('auth-signed-out-controls'),
+        authSignedInControls: document.getElementById('auth-signed-in-controls'),
+        userEmailLabel: document.getElementById('user-email-label'),
+        openLoginBtn: document.getElementById('open-login-btn'),
+        openRegisterBtn: document.getElementById('open-register-btn'),
+        logoutBtn: document.getElementById('logout-btn'),
         demoToggle: document.getElementById('demo-mode-toggle'),
         openSettingsBtn: document.getElementById('open-settings-btn'),
         offlineBanner: document.getElementById('offline-banner'),
@@ -491,6 +602,9 @@
         batchErrorsList: document.getElementById('batch-errors-list'),
         dismissBatchErrors: document.getElementById('dismiss-batch-errors'),
         initialLoader: document.getElementById('initial-loader'),
+        authGateSection: document.getElementById('auth-gate-section'),
+        gateLoginBtn: document.getElementById('gate-login-btn'),
+        gateRegisterBtn: document.getElementById('gate-register-btn'),
         onboardingSection: document.getElementById('onboarding-section'),
         onboardingAddBtn: document.getElementById('onboarding-add-btn'),
         dashboardSection: document.getElementById('dashboard-section'),
@@ -508,6 +622,18 @@
         watchlistGrid: document.getElementById('watchlist-grid'),
         filterEmptyState: document.getElementById('filter-empty-state'),
         resetFilterBtn: document.getElementById('reset-filter-btn'),
+        // Auth Modal
+        authModal: document.getElementById('auth-modal'),
+        authModalTitle: document.getElementById('auth-modal-title'),
+        authModalSubtitle: document.getElementById('auth-modal-subtitle'),
+        closeAuthModal: document.getElementById('close-auth-modal'),
+        tabAuthLogin: document.getElementById('tab-auth-login'),
+        tabAuthRegister: document.getElementById('tab-auth-register'),
+        authForm: document.getElementById('auth-form'),
+        authEmailInput: document.getElementById('auth-email-input'),
+        authPasswordInput: document.getElementById('auth-password-input'),
+        authErrorMsg: document.getElementById('auth-error-msg'),
+        authSubmitBtn: document.getElementById('auth-submit-btn'),
         // Add Modal
         addModal: document.getElementById('add-modal'),
         closeAddModal: document.getElementById('close-add-modal'),
@@ -527,9 +653,6 @@
         toastContainer: document.getElementById('toast-container'),
       };
 
-      // =========================================================================
-      // HELPERS & FORMATTING
-      // =========================================================================
       const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
       function escapeHtml(str) {
@@ -543,10 +666,7 @@
 
       function formatNav(val) {
         if (val === null || val === undefined || isNaN(val)) return '—';
-        return '₹' + Number(val).toLocaleString('en-IN', {
-          minimumFractionDigits: 4,
-          maximumFractionDigits: 5,
-        });
+        return '₹' + Number(val).toLocaleString('en-IN', { minimumFractionDigits: 4, maximumFractionDigits: 5 });
       }
 
       function formatPct(val, showPlus = false) {
@@ -569,115 +689,124 @@
           error: 'bg-rose-900 text-white border-rose-700',
           info: 'bg-slate-900 text-white border-slate-700',
         };
-        const icons = {
-          success: 'check-circle-2',
-          error: 'alert-circle',
-          info: 'info',
-        };
+        const icons = { success: 'check-circle-2', error: 'alert-circle', info: 'info' };
         const toast = document.createElement('div');
         toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl border shadow-lg text-xs sm:text-sm font-medium transition-all duration-300 translate-y-2 opacity-0 ${colors[type] || colors.info}`;
-        toast.innerHTML = `
-          <i data-lucide="${icons[type] || 'info'}" class="w-4 h-4 shrink-0"></i>
-          <span class="flex-1">${escapeHtml(message)}</span>
-        `;
+        toast.innerHTML = `<i data-lucide="${icons[type] || 'info'}" class="w-4 h-4 shrink-0"></i><span class="flex-1">${escapeHtml(message)}</span>`;
         el.toastContainer.appendChild(toast);
         lucide.createIcons({ nodes: [toast] });
-        requestAnimationFrame(() => {
-          toast.classList.remove('translate-y-2', 'opacity-0');
-        });
+        requestAnimationFrame(() => toast.classList.remove('translate-y-2', 'opacity-0'));
         setTimeout(() => {
           toast.classList.add('opacity-0', 'translate-y-2');
           setTimeout(() => toast.remove(), 300);
         }, 3500);
       }
 
-      // =========================================================================
-      // API LAYER (Live FastAPI + In-Memory Demo Mode Simulator)
-      // =========================================================================
-      function buildDemoTrend(code, name) {
-        const profile = DEMO_PROFILES[code] || (() => {
-          const seed = parseInt(code, 10) || 100;
-          const isCorr1 = seed % 5 === 0;
-          const isCorr2 = seed % 9 === 0;
-          const drawdown = isCorr2 ? -13.45 : isCorr1 ? -6.82 : -(1.2 + (seed % 30) / 10);
-          return {
-            signal: isCorr2 ? 'CORRECTION_LEVEL_2' : isCorr1 ? 'CORRECTION_LEVEL_1' : 'NORMAL',
-            label: isCorr2 ? 'Correction Level 2' : isCorr1 ? 'Correction Level 1' : 'Normal / Uptrend',
-            drawdown: Number(drawdown.toFixed(2)),
-            l1: -6.0,
-            l2: -12.0,
-            ret20: isCorr2 ? -4.9 : isCorr1 ? -2.4 : Number((0.8 + (seed % 25) / 10).toFixed(2)),
-            nav: Number((65 + (seed % 180) + 0.4321).toFixed(4)),
-            sma50: Number((64 + (seed % 180) + 0.1120).toFixed(4)),
-            sma200: Number((60 + (seed % 180) + 0.8910).toFixed(4)),
-            changed: isCorr1 || isCorr2,
-            prev: 'NORMAL',
-            reason: isCorr2
-              ? 'Significant pullback below Correction Level 2 threshold.'
-              : isCorr1
-              ? 'Moderate pullback crossing Correction Level 1 threshold.'
-              : 'NAV is trading in a steady range with no correction signal triggered.',
-          };
-        })();
+      function setSession(data) {
+        state.token = data.access_token || '';
+        state.user = data.user || null;
+        if (state.token) {
+          localStorage.setItem(STORAGE_TOKEN_KEY, state.token);
+          localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(state.user || {}));
+        } else {
+          localStorage.removeItem(STORAGE_TOKEN_KEY);
+          localStorage.removeItem(STORAGE_USER_KEY);
+        }
+        updateAuthUI();
+      }
 
+      function clearSession() {
+        setSession({ access_token: '', user: null });
+        state.watchlist = [];
+        state.trends = {};
+        state.lastRefreshed = null;
+      }
+
+      function updateAuthUI() {
+        const signedIn = Boolean(state.token);
+        el.authSignedOutControls.classList.toggle('hidden', signedIn);
+        el.authSignedOutControls.classList.toggle('flex', !signedIn);
+        el.authSignedInControls.classList.toggle('hidden', !signedIn);
+        el.authSignedInControls.classList.toggle('flex', signedIn);
+        el.userEmailLabel.textContent = state.user?.email || 'Signed in';
+      }
+
+      function openAuthModal(mode = 'login', errorText = '') {
+        state.authMode = mode;
+        const isRegister = mode === 'register';
+        el.authModalTitle.textContent = isRegister ? 'Create Account' : 'Sign In';
+        el.authModalSubtitle.textContent = isRegister
+          ? 'Register to keep your own mutual fund watchlist.'
+          : 'Access your personal mutual fund watchlist.';
+        el.authSubmitBtn.textContent = isRegister ? 'Create Account' : 'Sign In';
+        el.tabAuthLogin.className = !isRegister
+          ? 'py-1.5 text-xs font-semibold rounded-lg bg-white text-slate-900 shadow-sm'
+          : 'py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900';
+        el.tabAuthRegister.className = isRegister
+          ? 'py-1.5 text-xs font-semibold rounded-lg bg-white text-slate-900 shadow-sm'
+          : 'py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900';
+        el.authErrorMsg.textContent = errorText;
+        el.authErrorMsg.classList.toggle('hidden', !errorText);
+        el.authModal.classList.remove('hidden');
+        el.authEmailInput.focus();
+      }
+
+      function closeAuthModal() {
+        el.authModal.classList.add('hidden');
+        el.authErrorMsg.classList.add('hidden');
+      }
+
+      function buildDemoTrend(code, name) {
+        const profile = DEMO_PROFILES[code] || {
+          signal: 'NORMAL', label: 'Normal / Uptrend', drawdown: -2.1, l1: -6.0, l2: -12.0,
+          ret20: 1.4, nav: 112.45, sma50: 110.2, sma200: 104.8, changed: false, prev: 'NORMAL',
+          reason: 'NAV is trading in a steady range with no correction signal triggered.',
+        };
         const nowIso = new Date().toISOString().slice(0, 19);
         const prev = demoSignalHistory[code]?.last_signal ?? profile.prev;
         demoSignalHistory[code] = { last_signal: profile.signal, last_checked: nowIso };
-
-        const startedOn = profile.signal === 'CORRECTION_LEVEL_2' ? '02-12-2026' : profile.signal === 'CORRECTION_LEVEL_1' ? '24-11-2026' : '10-08-2026';
-        const tradingDays = profile.signal === 'CORRECTION_LEVEL_2' ? 10 : profile.signal === 'CORRECTION_LEVEL_1' ? 16 : 88;
-        const calendarDays = profile.signal === 'CORRECTION_LEVEL_2' ? 13 : profile.signal === 'CORRECTION_LEVEL_1' ? 21 : 128;
-        const lookbackCapped = false;
-        const durationLabel = `Started ${startedOn} (${tradingDays} trading days / ${calendarDays} calendar days)`;
-
         return {
-          scheme_code: code,
-          scheme_name: name,
-          nav_date: '15-12-2026',
-          analysis_period: {
-            start_date: '15-12-2025',
-            end_date: '15-12-2026',
-            observations: profile.signal === 'INSUFFICIENT_DATA' ? 142 : 248,
-          },
-          latest_nav: profile.nav,
-          signal: profile.signal,
-          signal_label: profile.label,
-          trend_started_on: startedOn,
-          trend_trading_days: tradingDays,
-          trend_calendar_days: calendarDays,
-          trend_duration_label: durationLabel,
-          trend_lookback_capped: lookbackCapped,
-          reason: profile.reason,
-          is_correction: profile.signal === 'CORRECTION_LEVEL_1' || profile.signal === 'CORRECTION_LEVEL_2',
-          signal_changed: profile.changed,
-          previous_signal: prev,
+          scheme_code: code, scheme_name: name, nav_date: '15-12-2026',
+          analysis_period: { start_date: '15-12-2025', end_date: '15-12-2026', observations: 248 },
+          latest_nav: profile.nav, signal: profile.signal, signal_label: profile.label,
+          trend_started_on: '24-11-2026', trend_trading_days: 16, trend_calendar_days: 21,
+          trend_duration_label: 'Started 24-11-2026 (16 trading days / 21 calendar days)',
+          trend_lookback_capped: false, reason: profile.reason,
+          is_correction: profile.signal.startsWith('CORRECTION_'),
+          signal_changed: profile.changed, previous_signal: prev,
           metrics: {
-            drawdown_pct: profile.drawdown,
-            correction_level_1: profile.l1,
-            correction_level_2: profile.l2,
-            return_20d_pct: profile.ret20,
-            sma_50: profile.sma50,
-            sma_200: profile.sma200,
+            drawdown_pct: profile.drawdown, correction_level_1: profile.l1,
+            correction_level_2: profile.l2, return_20d_pct: profile.ret20,
+            sma_50: profile.sma50, sma_200: profile.sma200,
           },
           last_checked: nowIso,
-          disclaimer: 'Research alert only; not a guaranteed market bottom or investment instruction.',
         };
       }
 
-      async function apiRequest(method, path, body = null) {
+      async function apiRequest(method, path, body = null, { auth = true } = {}) {
         if (state.demoMode) {
-          await sleep(220);
+          await sleep(200);
           return handleDemoRequest(method, path, body);
         }
 
-        const options = {
-          method,
-          headers: { 'Content-Type': 'application/json' },
-        };
+        const headers = { 'Content-Type': 'application/json' };
+        if (auth && state.token) {
+          headers.Authorization = `Bearer ${state.token}`;
+        }
+
+        const options = { method, headers };
         if (body) options.body = JSON.stringify(body);
 
         const res = await fetch(`${state.baseUrl}${path}`, options);
         const data = await res.json().catch(() => ({}));
+
+        if (res.status === 401 && auth) {
+          clearSession();
+          renderApp();
+          openAuthModal('login', 'Session expired or missing. Please sign in.');
+          throw new Error(data.detail || 'Unauthorized');
+        }
+
         if (!res.ok) {
           throw new Error(data.detail || `Request failed (${res.status})`);
         }
@@ -685,75 +814,39 @@
       }
 
       function handleDemoRequest(method, path, body) {
-        // GET /api/watchlist
         if (method === 'GET' && path === '/api/watchlist') {
-          return {
-            funds: [...demoWatchlist],
-            count: demoWatchlist.length,
-            max_limit: MAX_FUNDS,
-            needs_setup: demoWatchlist.length === 0,
-          };
+          return { funds: [...demoWatchlist], count: demoWatchlist.length, max_limit: MAX_FUNDS, needs_setup: demoWatchlist.length === 0 };
         }
-
-        // GET /api/funds/available?q=...
         if (method === 'GET' && path.startsWith('/api/funds/available')) {
           const urlObj = new URL(path, 'http://demo.local');
           const q = (urlObj.searchParams.get('q') || '').trim().toLowerCase();
           const filtered = q
-            ? DEMO_AVAILABLE_FUNDS.filter(
-                (f) =>
-                  f.schemeName.toLowerCase().includes(q) ||
-                  String(f.schemeCode).includes(q)
-              )
+            ? DEMO_AVAILABLE_FUNDS.filter((f) => f.schemeName.toLowerCase().includes(q) || String(f.schemeCode).includes(q))
             : DEMO_AVAILABLE_FUNDS;
           return { count: filtered.length, funds: filtered };
         }
-
-        // POST /api/watchlist
         if (method === 'POST' && path === '/api/watchlist') {
           const code = String(body.scheme_code);
-          if (demoWatchlist.some((f) => String(f.scheme_code) === code)) {
-            throw new Error('Mutual fund is already in your watchlist.');
-          }
-          if (demoWatchlist.length >= MAX_FUNDS) {
-            throw new Error(`Limit reached: you can select at most ${MAX_FUNDS} mutual funds.`);
-          }
+          if (demoWatchlist.some((f) => String(f.scheme_code) === code)) throw new Error('Mutual fund is already in your watchlist.');
+          if (demoWatchlist.length >= MAX_FUNDS) throw new Error(`Limit reached: you can select at most ${MAX_FUNDS} mutual funds.`);
           demoWatchlist.push({ scheme_code: code, scheme_name: body.scheme_name });
           return { message: 'Fund added', count: demoWatchlist.length, funds: [...demoWatchlist] };
         }
-
-        // DELETE /api/watchlist/{scheme_code}
         if (method === 'DELETE' && path.startsWith('/api/watchlist/')) {
           const code = decodeURIComponent(path.replace('/api/watchlist/', ''));
           demoWatchlist = demoWatchlist.filter((f) => String(f.scheme_code) !== code);
           return { message: 'Fund removed', count: demoWatchlist.length, funds: [...demoWatchlist] };
         }
-
-        // POST /api/funds/trend
         if (method === 'POST' && path === '/api/funds/trend') {
           return buildDemoTrend(String(body.scheme_code), body.scheme_name);
         }
-
-        // GET /api/watchlist/trends
         if (method === 'GET' && path === '/api/watchlist/trends') {
-          const results = demoWatchlist.map((f) =>
-            buildDemoTrend(String(f.scheme_code), f.scheme_name)
-          );
-          return {
-            count: results.length,
-            failed: 0,
-            results,
-            errors: [],
-            disclaimer: 'Research alert only; not a guaranteed market bottom or investment instruction.',
-          };
+          const results = demoWatchlist.map((f) => buildDemoTrend(String(f.scheme_code), f.scheme_name));
+          return { count: results.length, failed: 0, results, errors: [] };
         }
-
         throw new Error(`Unknown demo endpoint: ${method} ${path}`);
       }
 
-      // =========================================================================
-      // RENDERING
-      // =========================================================================
       function updateConnectionUI() {
         el.demoToggle.checked = state.demoMode;
         if (state.demoMode) {
@@ -766,38 +859,22 @@
           el.offlineBanner.classList.add('hidden');
         } else {
           el.connectionDot.className = 'w-2 h-2 rounded-full bg-amber-500';
-          el.connectionLabel.textContent = 'API Disconnected';
+          el.connectionLabel.textContent = state.token ? 'API Disconnected' : 'Sign In Required';
           el.offlineUrlDisplay.textContent = state.baseUrl;
-          el.offlineBanner.classList.remove('hidden');
+          el.offlineBanner.classList.add('hidden');
         }
       }
 
       function getSignalStyle(signal) {
         switch (signal) {
           case 'CORRECTION_LEVEL_2':
-            return {
-              badge: 'bg-rose-100 text-rose-800 border-rose-200',
-              dot: 'bg-rose-600',
-              cardAccent: 'border-l-4 border-l-rose-500',
-            };
+            return { badge: 'bg-rose-100 text-rose-800 border-rose-200', dot: 'bg-rose-600', cardAccent: 'border-l-4 border-l-rose-500' };
           case 'CORRECTION_LEVEL_1':
-            return {
-              badge: 'bg-amber-100 text-amber-800 border-amber-200',
-              dot: 'bg-amber-500',
-              cardAccent: 'border-l-4 border-l-amber-500',
-            };
+            return { badge: 'bg-amber-100 text-amber-800 border-amber-200', dot: 'bg-amber-500', cardAccent: 'border-l-4 border-l-amber-500' };
           case 'INSUFFICIENT_DATA':
-            return {
-              badge: 'bg-slate-100 text-slate-700 border-slate-200',
-              dot: 'bg-slate-400',
-              cardAccent: 'border-l-4 border-l-slate-400',
-            };
+            return { badge: 'bg-slate-100 text-slate-700 border-slate-200', dot: 'bg-slate-400', cardAccent: 'border-l-4 border-l-slate-400' };
           default:
-            return {
-              badge: 'bg-emerald-100 text-emerald-800 border-emerald-200',
-              dot: 'bg-emerald-500',
-              cardAccent: 'border-l-4 border-l-emerald-500',
-            };
+            return { badge: 'bg-emerald-100 text-emerald-800 border-emerald-200', dot: 'bg-emerald-500', cardAccent: 'border-l-4 border-l-emerald-500' };
         }
       }
 
@@ -805,21 +882,23 @@
         const count = state.watchlist.length;
         const limitReached = count >= MAX_FUNDS;
 
-        // Update header counter & progress
         el.headerCount.textContent = count;
         el.headerProgress.style.width = `${Math.min(100, (count / MAX_FUNDS) * 100)}%`;
-        el.headerProgress.className = `h-full rounded-full transition-all duration-300 ${
-          limitReached ? 'bg-amber-500' : 'bg-indigo-600'
-        }`;
-
-        // Modal limit status
+        el.headerProgress.className = `h-full rounded-full transition-all duration-300 ${limitReached ? 'bg-amber-500' : 'bg-indigo-600'}`;
         el.modalLimitStatus.textContent = `${count} / ${MAX_FUNDS} selected`;
         el.modalLimitBanner.classList.toggle('hidden', !limitReached);
-
-        // Hide initial loader
         el.initialLoader.classList.add('hidden');
 
-        // Toggle onboarding vs dashboard
+        if (!state.demoMode && !state.token) {
+          el.authGateSection.classList.remove('hidden');
+          el.onboardingSection.classList.add('hidden');
+          el.dashboardSection.classList.add('hidden');
+          lucide.createIcons();
+          return;
+        }
+
+        el.authGateSection.classList.add('hidden');
+
         if (count === 0) {
           el.onboardingSection.classList.remove('hidden');
           el.dashboardSection.classList.add('hidden');
@@ -829,28 +908,17 @@
 
         el.onboardingSection.classList.add('hidden');
         el.dashboardSection.classList.remove('hidden');
-
-        // Update Add button state
         el.dashboardAddBtn.disabled = limitReached;
         el.dashboardAddLabel.textContent = limitReached ? 'Limit Reached (15/15)' : 'Add Mutual Funds';
 
-        // Compute KPIs & Tab Counts
-        let correctionsCount = 0;
-        let changedCount = 0;
-        let normalCount = 0;
-        let pendingCount = 0;
-
+        let correctionsCount = 0, changedCount = 0, normalCount = 0, pendingCount = 0;
         state.watchlist.forEach((f) => {
           const t = state.trends[String(f.scheme_code)];
-          if (!t) {
-            pendingCount++;
-          } else {
+          if (!t) pendingCount++;
+          else {
             if (t.signal_changed) changedCount++;
-            if (t.is_correction) {
-              correctionsCount++;
-            } else {
-              normalCount++;
-            }
+            if (t.is_correction) correctionsCount++;
+            else normalCount++;
           }
         });
 
@@ -858,13 +926,11 @@
         el.kpiCorrections.textContent = correctionsCount;
         el.kpiNormal.textContent = normalCount;
         el.kpiRefreshed.textContent = state.lastRefreshed ? formatTime(state.lastRefreshed) : 'Not yet run';
-
         el.tabCountAll.textContent = count;
         el.tabCountCorrections.textContent = correctionsCount;
         el.tabCountChanged.textContent = changedCount;
         el.tabCountPending.textContent = pendingCount;
 
-        // Update active filter tab styling
         document.querySelectorAll('.filter-tab').forEach((btn) => {
           const isActive = btn.dataset.filter === state.activeFilter;
           btn.className = isActive
@@ -872,7 +938,6 @@
             : 'filter-tab px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-all text-slate-600 hover:text-slate-900';
         });
 
-        // Filter watchlist
         const filtered = state.watchlist.filter((f) => {
           const t = state.trends[String(f.scheme_code)];
           if (state.activeFilter === 'corrections') return Boolean(t && t.is_correction);
@@ -889,7 +954,6 @@
           el.watchlistGrid.innerHTML = filtered.map((fund) => renderFundCard(fund)).join('');
         }
 
-        // Update Analyze All button state
         el.analyzeAllBtn.disabled = state.analyzingAll;
         el.analyzeAllBtn.innerHTML = state.analyzingAll
           ? `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Analyzing All (${count})...</span>`
@@ -904,149 +968,56 @@
         const trend = state.trends[code];
         const isLoading = state.loadingFunds.has(code) || state.analyzingAll;
         const style = trend ? getSignalStyle(trend.signal) : { cardAccent: '' };
-
         const ret20 = trend?.metrics?.return_20d_pct;
-        const ret20Color =
-          ret20 > 0 ? 'text-emerald-600' : ret20 < 0 ? 'text-rose-600' : 'text-slate-800';
+        const ret20Color = ret20 > 0 ? 'text-emerald-600' : ret20 < 0 ? 'text-rose-600' : 'text-slate-800';
 
         return `
           <article class="bg-white border border-slate-200 ${style.cardAccent} rounded-2xl p-5 shadow-sm flex flex-col justify-between gap-4 transition-all">
-            <!-- Card Header -->
             <div class="flex items-start justify-between gap-3">
               <div class="min-w-0">
                 <div class="flex items-center gap-2 flex-wrap">
-                  <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold bg-slate-100 text-slate-600">
-                    #${escapeHtml(code)}
-                  </span>
+                  <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold bg-slate-100 text-slate-600">#${escapeHtml(code)}</span>
                   ${
                     trend
-                      ? `<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border ${style.badge}">
-                           <span class="w-1.5 h-1.5 rounded-full ${style.dot}"></span>
-                           ${escapeHtml(trend.signal_label || trend.signal)}
-                         </span>`
-                      : `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-500">
-                           Not Analyzed
-                         </span>`
+                      ? `<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border ${style.badge}"><span class="w-1.5 h-1.5 rounded-full ${style.dot}"></span>${escapeHtml(trend.signal_label || trend.signal)}</span>`
+                      : `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-500">Not Analyzed</span>`
                   }
                   ${
                     trend?.signal_changed
-                      ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200" title="Previous signal: ${escapeHtml(trend.previous_signal || 'None')}">
-                           <i data-lucide="zap" class="w-3 h-3"></i>
-                           Signal Changed${trend.previous_signal ? ` (from ${escapeHtml(trend.previous_signal)})` : ''}
-                         </span>`
+                      ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200"><i data-lucide="zap" class="w-3 h-3"></i>Signal Changed</span>`
                       : ''
                   }
                 </div>
-                <h3 class="mt-2 text-sm sm:text-base font-bold text-slate-900 leading-snug">
-                  ${escapeHtml(name)}
-                </h3>
+                <h3 class="mt-2 text-sm sm:text-base font-bold text-slate-900 leading-snug">${escapeHtml(name)}</h3>
               </div>
-
-              <!-- Remove Button -->
-              <button
-                type="button"
-                data-action="remove"
-                data-code="${escapeHtml(code)}"
-                class="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-colors shrink-0"
-                title="Remove from watchlist"
-              >
+              <button type="button" data-action="remove" data-code="${escapeHtml(code)}" class="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-colors shrink-0" title="Remove from watchlist">
                 <i data-lucide="trash-2" class="w-4 h-4"></i>
               </button>
             </div>
 
-            <!-- Card Body: Metrics or Prompt -->
             ${
               trend
                 ? `
               <div class="space-y-3.5">
-                <!-- Historical Trend Start Banner -->
                 <div class="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-indigo-50/70 border border-indigo-100 text-xs text-indigo-950">
                   <div class="flex items-center gap-2 min-w-0">
                     <i data-lucide="calendar-clock" class="w-4 h-4 text-indigo-600 shrink-0"></i>
-                    <span class="font-semibold truncate">
-                      ${escapeHtml(trend.trend_duration_label || (trend.trend_started_on ? `Started ${trend.trend_started_on}` : 'Trend start unavailable'))}
-                    </span>
+                    <span class="font-semibold truncate">${escapeHtml(trend.trend_duration_label || `Started ${trend.trend_started_on || '—'}`)}</span>
                   </div>
-                  ${
-                    trend.trend_lookback_capped
-                      ? `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold bg-amber-100 text-amber-800 border border-amber-200" title="Trend began at or before the 250-day lookback window">
-                           250d Window Cap
-                         </span>`
-                      : trend.trend_started_on
-                      ? `<span class="text-[11px] text-indigo-700 font-mono tabular-nums">
-                           Since ${escapeHtml(trend.trend_started_on)}
-                         </span>`
-                      : ''
-                  }
                 </div>
-
-                <!-- Key Metrics Grid -->
                 <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 bg-slate-50/80 border border-slate-100 rounded-xl p-3">
-                  <div>
-                    <div class="text-[11px] font-medium text-slate-500">Latest NAV</div>
-                    <div class="text-sm font-bold text-slate-900 tabular-nums mt-0.5">${formatNav(trend.latest_nav)}</div>
-                    <div class="text-[10px] text-slate-400 tabular-nums">${escapeHtml(trend.nav_date)}</div>
-                  </div>
-                  <div>
-                    <div class="text-[11px] font-medium text-slate-500">Drawdown (1Y High)</div>
-                    <div class="text-sm font-bold tabular-nums mt-0.5 ${trend.metrics.drawdown_pct <= trend.metrics.correction_level_1 ? 'text-rose-600' : 'text-slate-900'}">
-                      ${formatPct(trend.metrics.drawdown_pct)}
-                    </div>
-                    <div class="text-[10px] text-slate-400 tabular-nums">L1/L2: ${formatPct(trend.metrics.correction_level_1)} / ${formatPct(trend.metrics.correction_level_2)}</div>
-                  </div>
-                  <div>
-                    <div class="text-[11px] font-medium text-slate-500">20-Day Return</div>
-                    <div class="text-sm font-bold tabular-nums mt-0.5 ${ret20Color}">
-                      ${formatPct(ret20, true)}
-                    </div>
-                    <div class="text-[10px] text-slate-400">Momentum</div>
-                  </div>
-                  <div>
-                    <div class="text-[11px] font-medium text-slate-500">50-Day SMA</div>
-                    <div class="text-xs font-semibold text-slate-800 tabular-nums mt-0.5">${formatNav(trend.metrics.sma_50)}</div>
-                  </div>
-                  <div>
-                    <div class="text-[11px] font-medium text-slate-500">200-Day SMA</div>
-                    <div class="text-xs font-semibold text-slate-800 tabular-nums mt-0.5">${formatNav(trend.metrics.sma_200)}</div>
-                  </div>
-                  <div>
-                    <div class="text-[11px] font-medium text-slate-500">Last Checked</div>
-                    <div class="text-xs font-semibold text-slate-700 tabular-nums mt-0.5">${formatTime(trend.last_checked)}</div>
-                  </div>
+                  <div><div class="text-[11px] text-slate-500">Latest NAV</div><div class="text-sm font-bold text-slate-900 tabular-nums mt-0.5">${formatNav(trend.latest_nav)}</div></div>
+                  <div><div class="text-[11px] text-slate-500">Drawdown (1Y High)</div><div class="text-sm font-bold tabular-nums mt-0.5 ${trend.metrics.drawdown_pct <= trend.metrics.correction_level_1 ? 'text-rose-600' : 'text-slate-900'}">${formatPct(trend.metrics.drawdown_pct)}</div></div>
+                  <div><div class="text-[11px] text-slate-500">20-Day Return</div><div class="text-sm font-bold tabular-nums mt-0.5 ${ret20Color}">${formatPct(ret20, true)}</div></div>
+                  <div><div class="text-[11px] text-slate-500">50-Day SMA</div><div class="text-xs font-semibold text-slate-800 tabular-nums mt-0.5">${formatNav(trend.metrics.sma_50)}</div></div>
+                  <div><div class="text-[11px] text-slate-500">200-Day SMA</div><div class="text-xs font-semibold text-slate-800 tabular-nums mt-0.5">${formatNav(trend.metrics.sma_200)}</div></div>
+                  <div><div class="text-[11px] text-slate-500">Last Checked</div><div class="text-xs font-semibold text-slate-700 tabular-nums mt-0.5">${formatTime(trend.last_checked)}</div></div>
                 </div>
-
-                <!-- Expandable Details -->
-                <details class="group bg-white border border-slate-200/80 rounded-xl">
-                  <summary class="px-3.5 py-2 text-xs font-semibold text-slate-600 cursor-pointer flex items-center justify-between select-none list-none">
-                    <span>Analysis Details &amp; Reason</span>
-                    <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400 transition-transform group-open:rotate-180"></i>
-                  </summary>
-                  <div class="px-3.5 pb-3 pt-1 text-xs text-slate-600 space-y-1.5 border-t border-slate-100">
-                    <p class="leading-relaxed text-slate-700"><span class="font-semibold text-slate-900">Reason:</span> ${escapeHtml(trend.reason)}</p>
-                    <p class="text-[11px] text-slate-600 tabular-nums">
-                      <span class="font-medium text-slate-700">Trend Start:</span>
-                      ${escapeHtml(trend.trend_started_on || '—')}
-                      &middot; ${escapeHtml(trend.trend_trading_days ?? '—')} trading days
-                      &middot; ${escapeHtml(trend.trend_calendar_days ?? '—')} calendar days
-                      ${trend.trend_lookback_capped ? '(lookback window capped)' : ''}
-                    </p>
-                    <p class="text-[11px] text-slate-500 tabular-nums">
-                      <span class="font-medium text-slate-700">Period:</span>
-                      ${escapeHtml(trend.analysis_period?.start_date)} to ${escapeHtml(trend.analysis_period?.end_date)}
-                      (${escapeHtml(trend.analysis_period?.observations)} NAV records)
-                    </p>
-                  </div>
-                </details>
               </div>
               `
-                : `
-              <div class="bg-slate-50 border border-dashed border-slate-200 rounded-xl p-4 text-center">
-                <p class="text-xs text-slate-500">Click <span class="font-semibold text-slate-700">Analyze Trend</span> to fetch NAV history and compute signals.</p>
-              </div>
-              `
+                : `<div class="bg-slate-50 border border-dashed border-slate-200 rounded-xl p-4 text-center"><p class="text-xs text-slate-500">Click <span class="font-semibold text-slate-700">Analyze Trend</span> to fetch NAV history and compute signals.</p></div>`
             }
 
-            <!-- Card Footer Action -->
             <div class="flex items-center justify-end pt-1">
               <button
                 type="button"
@@ -1054,27 +1025,22 @@
                 data-code="${escapeHtml(code)}"
                 data-name="${escapeHtml(name)}"
                 ${isLoading ? 'disabled' : ''}
-                class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl transition-colors ${
-                  isLoading
-                    ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
-                    : 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200/70'
-                }"
+                class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl transition-colors ${isLoading ? 'bg-slate-100 text-slate-400 cursor-not-allowed' : 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200/70'}"
               >
-                ${
-                  isLoading
-                    ? `<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i> Analyzing...`
-                    : `<i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> ${trend ? 'Re-analyze Trend' : 'Analyze Trend'}`
-                }
+                ${isLoading ? `<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i> Analyzing...` : `<i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> ${trend ? 'Re-analyze Trend' : 'Analyze Trend'}`}
               </button>
             </div>
           </article>
         `;
       }
 
-      // =========================================================================
-      // CORE ACTIONS
-      // =========================================================================
       async function loadWatchlist() {
+        if (!state.demoMode && !state.token) {
+          state.connected = false;
+          updateConnectionUI();
+          renderApp();
+          return;
+        }
         try {
           const data = await apiRequest('GET', '/api/watchlist');
           state.connected = true;
@@ -1085,11 +1051,10 @@
           state.connected = false;
           updateConnectionUI();
           el.initialLoader.classList.add('hidden');
-          // Show onboarding if nothing loaded yet
-          if (state.watchlist.length === 0) {
-            el.onboardingSection.classList.remove('hidden');
+          if (state.token && !state.demoMode) {
+            el.offlineBanner.classList.remove('hidden');
           }
-          lucide.createIcons();
+          renderApp();
         }
       }
 
@@ -1098,14 +1063,10 @@
         try {
           const encoded = encodeURIComponent(query.trim());
           const path = encoded ? `/api/funds/available?q=${encoded}` : '/api/funds/available';
-          const data = await apiRequest('GET', path);
+          const data = await apiRequest('GET', path, null, { auth: false });
           renderSearchResults(data.funds || [], data.count || 0, query);
         } catch (err) {
-          el.searchResultsContainer.innerHTML = `
-            <div class="p-8 text-center text-xs text-rose-600">
-              Failed to load mutual funds: ${escapeHtml(err.message)}
-            </div>
-          `;
+          el.searchResultsContainer.innerHTML = `<div class="p-8 text-center text-xs text-rose-600">Failed to load mutual funds: ${escapeHtml(err.message)}</div>`;
         } finally {
           el.searchSpinner.classList.add('hidden');
         }
@@ -1117,92 +1078,56 @@
         const limitReached = state.watchlist.length >= MAX_FUNDS;
 
         if (slice.length === 0) {
-          el.searchResultsContainer.innerHTML = `
-            <div class="p-10 text-center text-sm text-slate-500">
-              No mutual funds found matching "${escapeHtml(query)}".
-            </div>
-          `;
+          el.searchResultsContainer.innerHTML = `<div class="p-10 text-center text-sm text-slate-500">No mutual funds found matching "${escapeHtml(query)}".</div>`;
           el.searchResultsMeta.textContent = '0 schemes found';
           return;
         }
 
-        el.searchResultsContainer.innerHTML = slice
-          .map((item) => {
-            const code = String(item.schemeCode);
-            const name = item.schemeName;
-            const isAdded = existingCodes.has(code);
-            const isAdding = state.addingCode === code;
-
-            return `
-              <div class="flex items-center justify-between gap-3 px-3 py-3 hover:bg-slate-50 rounded-xl transition-colors">
-                <div class="min-w-0">
-                  <div class="text-sm font-medium text-slate-900 truncate" title="${escapeHtml(name)}">
-                    ${escapeHtml(name)}
-                  </div>
-                  <div class="text-xs font-mono text-slate-500 mt-0.5">Code: ${escapeHtml(code)}</div>
-                </div>
-                <div class="shrink-0">
-                  ${
-                    isAdded
-                      ? `<span class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                           <i data-lucide="check" class="w-3.5 h-3.5"></i> Added
-                         </span>`
-                      : `<button
-                           type="button"
-                           data-modal-add="true"
-                           data-code="${escapeHtml(code)}"
-                           data-name="${escapeHtml(name)}"
-                           ${limitReached || isAdding ? 'disabled' : ''}
-                           class="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-colors ${
-                             limitReached
-                               ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
-                               : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm'
-                           }"
-                         >
-                           ${isAdding ? 'Adding...' : 'Add'}
-                         </button>`
-                  }
-                </div>
+        el.searchResultsContainer.innerHTML = slice.map((item) => {
+          const code = String(item.schemeCode);
+          const name = item.schemeName;
+          const isAdded = existingCodes.has(code);
+          return `
+            <div class="flex items-center justify-between gap-3 px-3 py-3 hover:bg-slate-50 rounded-xl transition-colors">
+              <div class="min-w-0">
+                <div class="text-sm font-medium text-slate-900 truncate" title="${escapeHtml(name)}">${escapeHtml(name)}</div>
+                <div class="text-xs font-mono text-slate-500 mt-0.5">Code: ${escapeHtml(code)}</div>
               </div>
-            `;
-          })
-          .join('');
+              <div class="shrink-0">
+                ${
+                  isAdded
+                    ? `<span class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200"><i data-lucide="check" class="w-3.5 h-3.5"></i> Added</span>`
+                    : `<button type="button" data-modal-add="true" data-code="${escapeHtml(code)}" data-name="${escapeHtml(name)}" ${limitReached ? 'disabled' : ''} class="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-colors ${limitReached ? 'bg-slate-100 text-slate-400 cursor-not-allowed' : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm'}">Add</button>`
+                }
+              </div>
+            </div>
+          `;
+        }).join('');
 
-        el.searchResultsMeta.textContent =
-          totalCount > 50
-            ? `Showing first 50 of ${totalCount.toLocaleString()} matches — refine your search to narrow results`
-            : `Showing ${slice.length} of ${totalCount.toLocaleString()} schemes`;
-
+        el.searchResultsMeta.textContent = totalCount > 50 ? `Showing first 50 of ${totalCount.toLocaleString()} matches` : `Showing ${slice.length} of ${totalCount.toLocaleString()} schemes`;
         lucide.createIcons({ nodes: [el.searchResultsContainer] });
       }
 
       async function addFund(code, name) {
-        if (state.watchlist.length >= MAX_FUNDS) {
-          showToast('Limit reached (15/15). Remove a fund first.', 'error');
+        if (!state.demoMode && !state.token) {
+          openAuthModal('login', 'Sign in to save funds to your watchlist.');
           return;
         }
-        state.addingCode = code;
         try {
-          const data = await apiRequest('POST', '/api/watchlist', {
-            scheme_code: String(code),
-            scheme_name: name,
-          });
-          state.watchlist = data.funds || [...state.watchlist, { scheme_code: code, scheme_name: name }];
+          const data = await apiRequest('POST', '/api/watchlist', { scheme_code: String(code), scheme_name: name });
+          state.watchlist = data.funds || [];
           showToast(`Added ${name}`, 'success');
           renderApp();
-          // Refresh modal results to reflect Added badge & limit state
           searchAvailableFunds(el.fundSearchInput.value);
         } catch (err) {
           showToast(err.message, 'error');
-        } finally {
-          state.addingCode = null;
         }
       }
 
       async function removeFund(code) {
         try {
           const data = await apiRequest('DELETE', `/api/watchlist/${encodeURIComponent(code)}`);
-          state.watchlist = data.funds || state.watchlist.filter((f) => String(f.scheme_code) !== code);
+          state.watchlist = data.funds || [];
           delete state.trends[code];
           showToast('Mutual fund removed from watchlist', 'info');
           renderApp();
@@ -1215,10 +1140,7 @@
         state.loadingFunds.add(code);
         renderApp();
         try {
-          const result = await apiRequest('POST', '/api/funds/trend', {
-            scheme_code: String(code),
-            scheme_name: name,
-          });
+          const result = await apiRequest('POST', '/api/funds/trend', { scheme_code: String(code), scheme_name: name });
           state.trends[code] = result;
           state.lastRefreshed = new Date().toISOString();
           showToast(`Trend updated: ${result.signal_label || result.signal}`, 'success');
@@ -1235,21 +1157,14 @@
         state.analyzingAll = true;
         el.batchErrorsBanner.classList.add('hidden');
         renderApp();
-
         try {
           const data = await apiRequest('GET', '/api/watchlist/trends');
-          (data.results || []).forEach((item) => {
-            state.trends[String(item.scheme_code)] = item;
-          });
+          (data.results || []).forEach((item) => { state.trends[String(item.scheme_code)] = item; });
           state.lastRefreshed = new Date().toISOString();
-
-          if (data.errors && data.errors.length > 0) {
-            el.batchErrorsList.innerHTML = data.errors
-              .map((e) => `<li><strong>${escapeHtml(e.scheme_name)}</strong> (#${escapeHtml(e.scheme_code)}): ${escapeHtml(e.error)}</li>`)
-              .join('');
+          if (data.errors?.length) {
+            el.batchErrorsList.innerHTML = data.errors.map((e) => `<li><strong>${escapeHtml(e.scheme_name)}</strong> (#${escapeHtml(e.scheme_code)}): ${escapeHtml(e.error)}</li>`).join('');
             el.batchErrorsBanner.classList.remove('hidden');
           }
-
           showToast(`Analyzed ${data.count || 0} mutual fund(s)`, 'success');
         } catch (err) {
           showToast(`Batch analysis failed: ${err.message}`, 'error');
@@ -1259,87 +1174,95 @@
         }
       }
 
-      // =========================================================================
-      // MODAL CONTROLS & EVENT LISTENERS
-      // =========================================================================
+      // Auth Modal Listeners
+      el.openLoginBtn.addEventListener('click', () => openAuthModal('login'));
+      el.openRegisterBtn.addEventListener('click', () => openAuthModal('register'));
+      el.gateLoginBtn.addEventListener('click', () => openAuthModal('login'));
+      el.gateRegisterBtn.addEventListener('click', () => openAuthModal('register'));
+      el.closeAuthModal.addEventListener('click', closeAuthModal);
+      el.tabAuthLogin.addEventListener('click', () => openAuthModal('login'));
+      el.tabAuthRegister.addEventListener('click', () => openAuthModal('register'));
+      el.authModal.addEventListener('click', (e) => { if (e.target === el.authModal) closeAuthModal(); });
+
+      el.logoutBtn.addEventListener('click', () => {
+        clearSession();
+        updateConnectionUI();
+        renderApp();
+        showToast('Signed out', 'info');
+      });
+
+      el.authForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        el.authErrorMsg.classList.add('hidden');
+        el.authSubmitBtn.disabled = true;
+        try {
+          const endpoint = state.authMode === 'register' ? '/api/auth/register' : '/api/auth/login';
+          const res = await fetch(`${state.baseUrl}${endpoint}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              email: el.authEmailInput.value.trim(),
+              password: el.authPasswordInput.value,
+            }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(data.detail || 'Authentication failed');
+          state.demoMode = false;
+          setSession(data);
+          closeAuthModal();
+          el.authPasswordInput.value = '';
+          showToast(state.authMode === 'register' ? 'Account created' : 'Signed in', 'success');
+          await loadWatchlist();
+        } catch (err) {
+          el.authErrorMsg.textContent = err.message;
+          el.authErrorMsg.classList.remove('hidden');
+        } finally {
+          el.authSubmitBtn.disabled = false;
+        }
+      });
+
+      // Add Modal Listeners
       function openAddModal() {
+        if (!state.demoMode && !state.token) {
+          openAuthModal('login', 'Sign in to add funds to your watchlist.');
+          return;
+        }
         el.addModal.classList.remove('hidden');
         el.fundSearchInput.value = '';
         el.fundSearchInput.focus();
         searchAvailableFunds('');
       }
-
-      function closeAddModal() {
-        el.addModal.classList.add('hidden');
-      }
-
-      function openSettingsModal() {
-        el.apiBaseUrlInput.value = state.baseUrl;
-        el.settingsModal.classList.remove('hidden');
-      }
-
-      function closeSettingsModal() {
-        el.settingsModal.classList.add('hidden');
-      }
-
-      // Onboarding & Dashboard Add buttons
       el.onboardingAddBtn.addEventListener('click', openAddModal);
       el.dashboardAddBtn.addEventListener('click', openAddModal);
-      el.closeAddModal.addEventListener('click', closeAddModal);
-      el.doneAddModal.addEventListener('click', closeAddModal);
-      el.addModal.addEventListener('click', (e) => {
-        if (e.target === el.addModal) closeAddModal();
-      });
+      el.closeAddModal.addEventListener('click', () => el.addModal.classList.add('hidden'));
+      el.doneAddModal.addEventListener('click', () => el.addModal.classList.add('hidden'));
+      el.addModal.addEventListener('click', (e) => { if (e.target === el.addModal) el.addModal.classList.add('hidden'); });
 
-      // Debounced search (300ms)
       el.fundSearchInput.addEventListener('input', (e) => {
         clearTimeout(state.searchTimer);
-        state.searchTimer = setTimeout(() => {
-          searchAvailableFunds(e.target.value);
-        }, 300);
+        state.searchTimer = setTimeout(() => searchAvailableFunds(e.target.value), 300);
       });
 
-      // Delegate Add button inside search modal
       el.searchResultsContainer.addEventListener('click', (e) => {
         const btn = e.target.closest('button[data-modal-add]');
         if (!btn || btn.disabled) return;
         addFund(btn.dataset.code, btn.dataset.name);
       });
 
-      // Delegate Analyze & Remove inside watchlist grid
       el.watchlistGrid.addEventListener('click', (e) => {
         const btn = e.target.closest('button[data-action]');
         if (!btn) return;
-        const action = btn.dataset.action;
-        const code = btn.dataset.code;
-        if (action === 'remove') {
-          removeFund(code);
-        } else if (action === 'analyze') {
-          analyzeSingleFund(code, btn.dataset.name);
-        }
+        if (btn.dataset.action === 'remove') removeFund(btn.dataset.code);
+        else if (btn.dataset.action === 'analyze') analyzeSingleFund(btn.dataset.code, btn.dataset.name);
       });
 
-      // Analyze All
       el.analyzeAllBtn.addEventListener('click', analyzeAllFunds);
-
-      // Filter tabs
       document.querySelectorAll('.filter-tab').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          state.activeFilter = btn.dataset.filter;
-          renderApp();
-        });
+        btn.addEventListener('click', () => { state.activeFilter = btn.dataset.filter; renderApp(); });
       });
-      el.resetFilterBtn.addEventListener('click', () => {
-        state.activeFilter = 'all';
-        renderApp();
-      });
+      el.resetFilterBtn.addEventListener('click', () => { state.activeFilter = 'all'; renderApp(); });
+      el.dismissBatchErrors.addEventListener('click', () => el.batchErrorsBanner.classList.add('hidden'));
 
-      // Dismiss batch errors
-      el.dismissBatchErrors.addEventListener('click', () => {
-        el.batchErrorsBanner.classList.add('hidden');
-      });
-
-      // Demo Mode Toggle & Offline Banner actions
       function setDemoMode(enabled) {
         state.demoMode = enabled;
         state.trends = {};
@@ -1352,18 +1275,12 @@
 
       el.demoToggle.addEventListener('change', (e) => setDemoMode(e.target.checked));
       el.bannerDemoBtn.addEventListener('click', () => setDemoMode(true));
-      el.bannerRetryBtn.addEventListener('click', () => {
-        state.demoMode = false;
-        loadWatchlist();
-      });
+      el.bannerRetryBtn.addEventListener('click', () => { state.demoMode = false; loadWatchlist(); });
 
-      // Settings Modal
-      el.openSettingsBtn.addEventListener('click', openSettingsModal);
-      el.closeSettingsModal.addEventListener('click', closeSettingsModal);
-      el.cancelSettingsBtn.addEventListener('click', closeSettingsModal);
-      el.settingsModal.addEventListener('click', (e) => {
-        if (e.target === el.settingsModal) closeSettingsModal();
-      });
+      el.openSettingsBtn.addEventListener('click', () => { el.apiBaseUrlInput.value = state.baseUrl; el.settingsModal.classList.remove('hidden'); });
+      el.closeSettingsModal.addEventListener('click', () => el.settingsModal.classList.add('hidden'));
+      el.cancelSettingsBtn.addEventListener('click', () => el.settingsModal.classList.add('hidden'));
+      el.settingsModal.addEventListener('click', (e) => { if (e.target === el.settingsModal) el.settingsModal.classList.add('hidden'); });
       el.settingsForm.addEventListener('submit', (e) => {
         e.preventDefault();
         const cleaned = el.apiBaseUrlInput.value.trim().replace(/\/+$/, '');
@@ -1371,16 +1288,14 @@
         state.baseUrl = cleaned;
         localStorage.setItem(STORAGE_URL_KEY, cleaned);
         state.demoMode = false;
-        closeSettingsModal();
+        el.settingsModal.classList.add('hidden');
         loadWatchlist();
         showToast(`API URL updated to ${cleaned}`, 'info');
       });
 
-      // =========================================================================
-      // BOOTSTRAP
-      // =========================================================================
       window.addEventListener('DOMContentLoaded', () => {
         lucide.createIcons();
+        updateAuthUI();
         updateConnectionUI();
         loadWatchlist();
       });
